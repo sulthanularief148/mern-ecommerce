@@ -1,5 +1,7 @@
 # Webfarm's Wear — Ecommerce Platform
 
+**Live:** [Storefront](https://mern-ecommerce-frontend-blush.vercel.app) · [Admin panel](https://mern-ecommerce-adminpanel.vercel.app) · [API](https://mern-ecommerce-backend-mocha.vercel.app)
+
 **A production-style, full-stack fashion ecommerce platform: React storefront, React admin panel and a modular Node.js/Express API on MySQL (Prisma) and Redis, fully containerised with Docker.**
 
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
