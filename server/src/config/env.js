@@ -9,6 +9,12 @@ const required = [
     'REDIS_URL'
 ];
 
+// Vercel's Upstash and KV integrations name the Redis address KV_URL or
+// REDIS_URL depending on the setup; accept either.
+if (!process.env.REDIS_URL && process.env.KV_URL) {
+    process.env.REDIS_URL = process.env.KV_URL;
+}
+
 const missing = required.filter((key) => !process.env[key]);
 
 export const env = {
