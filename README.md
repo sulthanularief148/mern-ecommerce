@@ -23,7 +23,8 @@ The project is three applications and a gateway:
 - a customer **storefront** with catalogue, search, cart, checkout, order tracking, returns, wishlist, reviews and loyalty points;
 - an **admin panel** for catalogue, orders, customers, inventory, marketing content and reports;
 - a **REST API** organised into 21 domain modules, each split into routes → controllers → services → repositories;
-- an **nginx gateway** that serves the storefront and API from one origin.
+- an **nginx gateway** that serves the storefront and API from one origin;
+- a **mobile app** for Android and iOS (`mobile/`, Expo / React Native) that uses the same API. See [mobile/README.md](mobile/README.md).
 
 It supports Cash on Delivery, Stripe and Razorpay payments, sends transactional emails, generates PDF invoices and runs background jobs such as abandoned-cart reminders.
 
@@ -138,6 +139,7 @@ Prisma models: `User`, `Product`, `Collection`, `CartItem`, `CartReminder`, `Wis
 │   │   ├── jobs/        Scheduler and abandoned-cart job
 │   │   └── utils/       tokens, cache, email templates, async handler
 │   └── prisma/          Schema, migrations, seed and demo-product scripts
+├── mobile/              Android and iOS app (Expo / React Native), see mobile/README.md
 ├── gateway/             nginx reverse proxy config
 ├── scripts/             mysql-backup.sh (used by the backup sidecar)
 ├── docker-compose.yml   Full stack: MySQL, Redis, API, client, admin, gateway, backups
