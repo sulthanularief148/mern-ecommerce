@@ -68,6 +68,11 @@ every time something in `mobile/` changes.
 3. Open the APK on your Android phone. Android asks once to allow installing apps from your browser or file manager.
 
 You can also start a build by hand: **Actions → Mobile app → Run workflow**.
+Tick **Publish the APK as a GitHub release** to also put it on the repo's
+Releases page. The newest released APK is always at
+`https://github.com/sulthanularief148/mern-ecommerce/releases/latest/download/webfarms-wear.apk`,
+which downloads straight to a phone with no sign-in. The repo is public, so
+anyone with that link can download it.
 
 The APK is signed with React Native's standard development key, so each new
 build installs over the last one. Before publishing on the Play Store, make
