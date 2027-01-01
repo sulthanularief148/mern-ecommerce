@@ -1,4 +1,4 @@
-import { redis } from '../config/redis.js';
+import { redis, hasRedis } from '../config/redis.js';
 import { logger } from '../config/logger.js';
 
 const DEFAULT_TTL_SECONDS = 300; // 5 minutes — product catalog doesn't change often
@@ -7,6 +7,9 @@ const DEFAULT_TTL_SECONDS = 300; // 5 minutes — product catalog doesn't change
 // Redis itself is unreachable — caching must never be a hard dependency for
 // reads to work, only for reads to be fast).
 export async function cached(key, loader, ttlSeconds = DEFAULT_TTL_SECONDS) {
+    // No Redis configured: skip caching and read straight from the database.
+    if (!hasRedis) return loader();
+
     try {
         const hit = await redis.get(key);
         if (hit) return JSON.parse(hit);
@@ -26,6 +29,7 @@ export async function cached(key, loader, ttlSeconds = DEFAULT_TTL_SECONDS) {
 }
 
 export async function invalidateByPrefix(prefix) {
+    if (!hasRedis) return;
     try {
         const stream = redis.scanStream({ match: `${prefix}*`, count: 100 });
         const keysToDelete = [];

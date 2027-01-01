@@ -377,3 +377,15 @@ model PointsLedgerEntry {
   @@index([userId])
   @@map("points_ledger_entries")
 }
+
+// Key-value store used only when REDIS_URL is not set (see
+// src/config/redis.js). Holds refresh and password-reset tokens so logins
+// survive across serverless instances without a Redis server.
+model KvEntry {
+  key       String    @id @db.VarChar(191)
+  value     String    @db.Text
+  expiresAt DateTime?
+
+  @@index([expiresAt])
+  @@map("kv_entries")
+}

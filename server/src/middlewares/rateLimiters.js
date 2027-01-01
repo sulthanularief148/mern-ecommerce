@@ -1,14 +1,18 @@
 import rateLimit from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
-import { redis } from '../config/redis.js';
+import { redis, hasRedis } from '../config/redis.js';
 
 // Backing rate limits with Redis (instead of express-rate-limit's default
 // in-memory store) means the limits are shared and correct across every
 // container/instance behind the load balancer, not reset per-instance.
-const redisStoreFor = (prefix) => new RedisStore({
-    prefix,
-    sendCommand: (...args) => redis.call(...args),
-});
+// Without Redis, fall back to the default in-memory store (limits are then
+// counted per server instance).
+const redisStoreFor = (prefix) => (hasRedis
+    ? new RedisStore({
+        prefix,
+        sendCommand: (...args) => redis.call(...args),
+    })
+    : undefined);
 
 const baseOptions = {
     standardHeaders: true,
