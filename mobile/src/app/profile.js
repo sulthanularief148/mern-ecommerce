@@ -11,7 +11,8 @@ import { PASSWORD_HINT, strongPassword } from './register';
 export default function ProfileScreen() {
     const router = useRouter();
     const { user, setUser, logout, showToast } = useShop();
-    const [name, setName] = useState(user?.name || '');
+    const [typed, setName] = useState(null);
+    const name = typed ?? user?.name ?? '';
     const [current, setCurrent] = useState('');
     const [next, setNext] = useState('');
     const [busy, setBusy] = useState('');

@@ -91,7 +91,7 @@ export default function HomeScreen() {
                     <>
                         <View style={styles.categories}>
                             {categories.map((name, i) => (
-                                <Pressable key={name} onPress={() => router.push({ pathname: '/shop', params: { category: name } })} accessibilityRole="link" style={{ width: i === categories.length - 1 && i % 2 === 0 ? width - 32 : (width - 44) / 2 }}>
+                                <Pressable key={name} onPress={() => router.push({ pathname: '/shop', params: { category: name } })} accessibilityRole="link" style={{ width: i === categories.length - 1 && i % 2 === 0 ? width - 32 : Math.floor((width - 44) / 2) }}>
                                     <Fabric weave={weaveFor(name, i)} style={{ height: 112, justifyContent: 'flex-end', padding: 12 }}><View style={styles.categoryName}><T w="display" size={18}>{name}</T></View></Fabric>
                                 </Pressable>
                             ))}

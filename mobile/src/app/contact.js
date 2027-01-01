@@ -8,15 +8,17 @@ import { Button, Input, MenuRow, T } from '../components/ui';
 
 export default function ContactScreen() {
     const { user, settings, showToast } = useShop();
-    const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', message: '' });
+    const [form, setForm] = useState({ message: '' });
+    // Filled in from the account until the person types something else.
+    const value = (key) => form[key] ?? user?.[key] ?? '';
     const [busy, setBusy] = useState(false);
-    const bind = (key) => ({ value: form[key], onChangeText: (v) => setForm((f) => ({ ...f, [key]: v })) });
+    const bind = (key) => ({ value: value(key), onChangeText: (v) => setForm((f) => ({ ...f, [key]: v })) });
     const open = (url) => Linking.openURL(url).catch(() => showToast("That didn't open on this phone", 'error'));
 
     const send = async () => {
         setBusy(true);
         try {
-            await submitContactForm({ name: form.name.trim(), email: form.email.trim(), message: form.message.trim() });
+            await submitContactForm({ name: value('name').trim(), email: value('email').trim(), message: form.message.trim() });
             setForm((f) => ({ ...f, message: '' }));
             showToast('Message sent. We will write back soon', 'success');
         } catch (e) {
@@ -36,7 +38,7 @@ export default function ContactScreen() {
                 <Input label="Your name" {...bind('name')} />
                 <Input label="Email" autoCapitalize="none" keyboardType="email-address" {...bind('email')} />
                 <Input label="How can we help?" multiline maxLength={2000} placeholder="If it's about an order, add the order number" {...bind('message')} />
-                <Button title="Send message" onPress={send} loading={busy} disabled={!form.name.trim() || !form.email.trim() || form.message.trim().length < 10} />
+                <Button title="Send message" onPress={send} loading={busy} disabled={!value('name').trim() || !value('email').trim() || form.message.trim().length < 10} />
             </View>
         </ScrollView>
     );

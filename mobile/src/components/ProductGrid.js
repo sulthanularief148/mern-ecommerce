@@ -9,7 +9,7 @@ const GAP = 12;
 export function useGrid() {
     const { width } = useWindowDimensions();
     const columns = width > 1000 ? 4 : width > 700 ? 3 : 2;
-    return { columns, card: (width - PAD * 2 - GAP * (columns - 1)) / columns };
+    return { columns, card: Math.floor((width - PAD * 2 - GAP * (columns - 1)) / columns) };
 }
 
 // A short grid inside a screen that already scrolls.
