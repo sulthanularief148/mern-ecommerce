@@ -234,7 +234,7 @@ cd admin && npm install && npm run start
 
 ### Demo data
 
-`npm run seed:demo-products` (from `server/`, with the API reachable at `API_URL`, default `http://localhost:4000`) logs in as the seeded admin and creates about 12 demo products through the real `/api/products/add` endpoint, uploading images from `client/src/assets/p_img*.png` to Cloudinary — the same path a real admin submission takes. Safe to re-run; it only adds products, never deletes.
+`npm run seed:demo-products` (from `server/`, with the API reachable at `API_URL`, default `http://localhost:4000`) logs in as the seeded admin and creates about 12 demo products through the real `/api/products/add` endpoint, uploading images from `server/demo-images` to Cloudinary — the same path a real admin submission takes. Safe to re-run; it only adds products, never deletes.
 
 ## Available Scripts
 
