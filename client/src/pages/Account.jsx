@@ -19,14 +19,14 @@ const Account = () => {
         <div className="page max-w-5xl pt-4 md:pt-10">
             <h2 className="display mb-8 hidden text-4xl md:block">Account</h2>
             {!authReady ? <div className="skeleton h-36 rounded-swatch" /> : user ? (
-                <Fabric weave="indigo" teeth={22} depth={6} className="p-4 py-5 md:p-7">
+                <Fabric weave="indigo" tooth={12} className="p-4 py-5 md:p-7">
                     <div className="flex items-end justify-between gap-4 bg-white p-4 md:p-6">
                         <div className="min-w-0"><p className="display truncate text-2xl">{user.name}</p><p className="truncate text-muted">{user.email}</p></div>
                         {points && <div className="shrink-0 text-right"><p className="price text-2xl font-bold text-indigo-600">{points.balance}</p><p className="text-sm text-muted">points, worth {money(points.balance * points.pointValueInCurrency)}</p></div>}
                     </div>
                 </Fabric>
             ) : (
-                <Fabric weave="indigo" teeth={22} depth={6} className="p-4 py-5 md:p-7">
+                <Fabric weave="indigo" tooth={12} className="p-4 py-5 md:p-7">
                     <div className="bg-white p-5 md:p-7"><p className="display text-2xl">Sign in to your account</p><p className="mt-1 text-muted">See your orders, save addresses and collect points.</p><div className="mt-4 flex gap-3"><Button to="/login">Sign in</Button><Button to="/login?new=1" variant="secondary">Create account</Button></div></div>
                 </Fabric>
             )}

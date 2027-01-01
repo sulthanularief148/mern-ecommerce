@@ -18,7 +18,7 @@ const OrderSuccess = () => {
     const { data: order } = useLoad(useCallback(() => fetchMyOrder(id), [id]), ready);
     return (
         <div>
-            <Fabric weave="leaf" scale={1.1} teeth={24} depth={8} top={false} className="grid h-44 place-items-center md:h-56"><span className="grid h-20 w-20 animate-pop place-items-center rounded-full bg-white text-leaf-600"><Icon name="check" className="h-11 w-11" /></span></Fabric>
+            <Fabric weave="leaf" scale={1.1} tooth={16} top={false} className="grid h-44 place-items-center md:h-56"><span className="grid h-20 w-20 animate-pop place-items-center rounded-full bg-white text-leaf-600"><Icon name="check" className="h-11 w-11" /></span></Fabric>
             <div className="mx-auto max-w-md px-5 pt-7 text-center">
                 <h2 className="display text-3xl">Thank you{user ? `, ${user.name.split(' ')[0]}` : ''}</h2>
                 <p className="mt-2 text-lg">Your order is placed{order ? ` and should reach you ${estimatedDeliveryDate(order.deliveryMethod)}` : ''}.</p>

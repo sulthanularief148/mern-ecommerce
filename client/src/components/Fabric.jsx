@@ -24,26 +24,26 @@ export function weaveStyle(weave, scale = 1) {
     return {
         backgroundColor: ground,
         backgroundImage: [0, 90].flatMap((angle) => [
-            band(angle, c, s(58), s(60), s(72)),
-            band(angle, b, s(6), s(12), s(72)),
-            band(angle, a, s(24), s(48), s(72)),
+            band(angle, c, s(59), s(60.5), s(84)),
+            band(angle, b, s(6), s(13), s(84)),
+            band(angle, a, s(28), s(54), s(84)),
         ]).join(','),
     };
 }
 
-// Zigzag along the chosen edges, as CSS clip-path points.
-function pinked({ teeth = 14, depth = 5, top = true, bottom = true }) {
-    const points = [];
-    const step = 100 / (teeth * 2);
-    for (let i = 0; i <= teeth * 2; i++) points.push(`${(i * step).toFixed(2)}% ${top && i % 2 === 0 ? `${depth}px` : '0px'}`);
-    for (let i = teeth * 2; i >= 0; i--) points.push(`${(i * step).toFixed(2)}% ${bottom && i % 2 === 0 ? `calc(100% - ${depth}px)` : '100%'}`);
-    return `polygon(${points.join(',')})`;
+// Cuts zigzag teeth into the top or bottom edge. The teeth keep their size
+// however wide the cloth is.
+function pinked(tooth, top, bottom) {
+    const edge = (from, at, place) => `conic-gradient(from ${from}deg at ${at}, #0000, #000 1deg 89deg, #0000 90deg) ${place}`;
+    const layers = [
+        top && edge(135, 'top', `top/${tooth}px ${bottom ? '51%' : '100%'} repeat-x`),
+        bottom && edge(-45, 'bottom', `bottom/${tooth}px ${top ? '51%' : '100%'} repeat-x`),
+    ].filter(Boolean).join(',');
+    return layers ? { WebkitMask: layers, mask: layers } : {};
 }
 
-const Fabric = ({ weave = 'indigo', scale = 1, teeth, depth, top, bottom, className = '', style, children }) => (
-    <div className={className} style={{ ...weaveStyle(weave, scale), clipPath: pinked({ teeth, depth, top, bottom }), ...style }}>
-        {children}
-    </div>
+const Fabric = ({ weave = 'indigo', scale = 1, tooth = 14, top = true, bottom = true, className = '', style, children }) => (
+    <div className={className} style={{ ...weaveStyle(weave, scale), ...pinked(tooth, top, bottom), ...style }}>{children}</div>
 );
 
 export default Fabric;

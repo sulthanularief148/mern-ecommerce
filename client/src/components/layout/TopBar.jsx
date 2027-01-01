@@ -30,7 +30,7 @@ const PhoneBar = () => {
                 </>
             )}
             <span className="ml-auto flex">
-                {pathname !== '/search' && <IconButton to="/search" icon="search" label="Search" />}
+                {pathname !== '/search' && !isHome && <IconButton to="/search" icon="search" label="Search" />}
                 {!isRoot && pathname !== '/checkout' && <IconButton to="/cart" icon="bag" label={`Bag, ${cartCount} items`} count={cartCount} />}
             </span>
         </div>

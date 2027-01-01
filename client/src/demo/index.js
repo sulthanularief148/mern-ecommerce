@@ -159,8 +159,14 @@ export function installDemo() {
 // Opening a preview with ?phones=/shop,/cart shows those pages side by side
 // at the size of a phone, for checking the design.
 export function showPhones() {
-    const pages = new URLSearchParams(window.location.search).get('phones');
+    const params = new URLSearchParams(window.location.search);
+    const pages = params.get('phones');
     if (!pages) return false;
+    if (params.has('shopper')) {
+        db = { ...fresh(), user: { id: 'demo-user', name: 'Asha Kumar', email: 'asha@example.com', referralCode: 'DEMO2027', createdAt: ago(200) }, cart: [{ id: 'c1', productId: 'demo-14', size: 'L', quantity: 2 }, { id: 'c2', productId: 'demo-47', size: '4-5Y', quantity: 1 }], wishlist: [{ id: 'w1', productId: 'demo-28' }, { id: 'w2', productId: 'demo-51' }] };
+        save();
+    }
+    document.body.setAttribute('aria-hidden', 'true');
     document.body.style.cssText = 'display:flex;gap:16px;padding:16px;background:#C9CDE0';
     for (const src of pages.split(',')) {
         const frame = document.createElement('iframe');

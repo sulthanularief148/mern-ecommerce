@@ -29,7 +29,7 @@ const Shell = ({ children }) => {
         <AddSheetProvider>
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
             {/* global __DEMO__ */}
-            {__DEMO__ && pathname === '/' && <p className="bg-turmeric-400 px-4 py-1.5 text-center text-sm font-medium">Preview with sample clothes. Nothing you order here is real.</p>}
+            {__DEMO__ && pathname === '/' && <p className="bg-turmeric-400 px-4 py-1.5 text-center text-sm font-medium">Preview with sample clothes. Orders here are not real.</p>}
             {settings?.announcement && pathname === '/' && !search && (
                 <p className="bg-indigo-600 px-4 py-2 text-center text-[15px] font-medium text-white">{settings.announcement}</p>
             )}

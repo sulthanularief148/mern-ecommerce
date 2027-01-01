@@ -61,7 +61,7 @@ const HeroSlides = ({ banners }) => {
 const ClothHero = ({ products }) => {
     const pieces = products.filter((p) => p.images?.[0]).slice(0, 3);
     return (
-        <Fabric weave="indigo" scale={1.5} teeth={22} depth={9} top={false} className="pb-2">
+        <Fabric weave="indigo" scale={1.8} tooth={18} top={false} className="pb-2">
             <div className="page grid items-end gap-2 pt-6 md:grid-cols-[1.1fr_1fr] md:items-center md:gap-10 md:pt-0">
                 <div className="w-fit max-w-xl bg-white px-5 py-6 md:my-16 md:px-9 md:py-10">
                     <h2 className="display text-[2.15rem] text-indigo-600 sm:text-5xl lg:text-6xl">Everyday clothes for the whole family</h2>
@@ -81,10 +81,10 @@ const ClothHero = ({ products }) => {
 };
 
 const Categories = ({ categories }) => (
-    <section aria-label="Shop by category" className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
+    <section aria-label="Shop by category" className="grid grid-cols-2 gap-3 md:auto-cols-fr md:grid-flow-col md:grid-cols-none md:gap-5">
         {categories.map((name, i) => (
-            <Link key={name} to={`/shop?category=${encodeURIComponent(name)}`} className="group block">
-                <Fabric weave={weaveFor(name, i)} className="flex h-28 items-end p-3 md:h-44" teeth={14}>
+            <Link key={name} to={`/shop?category=${encodeURIComponent(name)}`} className={`group block ${i === categories.length - 1 && i % 2 === 0 ? 'col-span-2 md:col-span-1' : ''}`}>
+                <Fabric weave={weaveFor(name, i)} className="flex h-28 items-end p-3 md:h-44">
                     <span className="display mb-1 bg-white px-3 py-1.5 text-lg group-hover:underline md:text-xl">{name}</span>
                 </Fabric>
             </Link>
@@ -149,7 +149,7 @@ const Home = () => {
                                             <Link key={c.id} to={`/shop?collection=${encodeURIComponent(c.name)}`} className="group flex items-center gap-4">
                                                 {c.imageUrl
                                                     ? <img src={c.imageUrl} alt="" loading="lazy" className="h-24 w-24 shrink-0 rounded-swatch object-cover" />
-                                                    : <Fabric weave={weaveFor('', i)} teeth={8} depth={4} className="h-24 w-24 shrink-0" />}
+                                                    : <Fabric weave={weaveFor('', i)} tooth={8} className="h-24 w-24 shrink-0" />}
                                                 <span className="min-w-0"><span className="block text-lg font-semibold group-hover:underline">{c.name}</span>{c.description && <span className="line-clamp-2 block text-muted">{c.description}</span>}<span className="block text-sm text-muted">{c.count} {c.count === 1 ? 'item' : 'items'}</span></span>
                                             </Link>
                                         ))}

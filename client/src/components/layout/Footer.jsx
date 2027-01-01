@@ -16,7 +16,7 @@ const Footer = () => {
     const { store, categories, settings } = useShop();
     return (
         <footer className="hidden md:block">
-            <Fabric weave="indigo" scale={0.6} teeth={60} bottom={false} className="h-8" />
+            <Fabric weave="indigo" scale={0.6} bottom={false} className="h-8" />
             <div className="bg-indigo-900 text-white">
                 <div className="page grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-10 py-14">
                     <div>
