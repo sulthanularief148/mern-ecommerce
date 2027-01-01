@@ -1,155 +1,58 @@
-import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
-import { currency } from '../config';
+import { useCallback, useState } from 'react';
+import { useAction, useAdmin, usePageTitle } from '../context';
 import { api } from '../lib/apiClient';
-import { handleAxiosError } from '../utils/handleAxiosError';
-
-const CATEGORY_OPTIONS = ['Men', 'Women', 'Kids', 'Accessories'];
+import { count, money } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import { fetchProducts } from './Products';
+import { Loaded, Thumb } from '../components/bits';
+import { Button, Chip, Empty, Field, Panel } from '../components/ui';
 
 const Discounts = () => {
-  const [scope, setScope] = useState('CATEGORY');
-  const [scopeValue, setScopeValue] = useState('Men');
-  const [type, setType] = useState('PERCENT');
-  const [value, setValue] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+    usePageTitle('Sale prices');
+    const { confirm } = useAdmin();
+    const [run, busy] = useAction();
+    const [scope, setScope] = useState('ALL');
+    const [target, setTarget] = useState('');
+    const [type, setType] = useState('PERCENT');
+    const [value, setValue] = useState('');
+    const state = useLoad(useCallback(fetchProducts, []));
 
-  const [onSale, setOnSale] = useState([]);
-  const [loadingSale, setLoadingSale] = useState(true);
-
-  const fetchOnSale = async () => {
-    setLoadingSale(true);
-    try {
-      const res = await api.get('/api/discounts/on-sale');
-      setOnSale(res.data.data.products);
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to load products on sale'));
-    } finally {
-      setLoadingSale(false);
-    }
-  };
-
-  useEffect(() => { fetchOnSale(); }, []);
-
-  const onApply = async (e) => {
-    e.preventDefault();
-    if (!value) { toast.error('Enter a discount value'); return; }
-    setSubmitting(true);
-    try {
-      const res = await api.post('/api/discounts/apply', {
-        scope, scopeValue: scope === 'ALL' ? undefined : scopeValue, type, value: Number(value),
-      });
-      toast.success(`Applied discount to ${res.data.data.updatedCount} product(s)`);
-      setValue('');
-      fetchOnSale();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to apply discount'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const clearOne = async (productId) => {
-    try {
-      await api.post('/api/discounts/clear', { scope: 'PRODUCTS', productIds: [productId] });
-      toast.success('Discount removed');
-      fetchOnSale();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to clear discount'));
-    }
-  };
-
-  const clearAll = async () => {
-    try {
-      const res = await api.post('/api/discounts/clear', { scope: 'ALL' });
-      toast.success(`Cleared discounts on ${res.data.data.updatedCount} product(s)`);
-      fetchOnSale();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to clear discounts'));
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-6">
-      <p className="text-lg font-medium">Discounts</p>
-      <p className="text-xs text-gray-400 -mt-4">
-        Applies a sale price in bulk (sets the product&apos;s price and shows the original as a crossed-out compare-at price). For code-based discounts, use Coupons instead.
-      </p>
-
-      <form onSubmit={onApply} className="bg-white border border-gray-100 rounded-2xl shadow-soft p-6 flex flex-col gap-4 max-w-2xl">
-        <p className="font-medium">Apply a Sale</p>
-        <div className="flex flex-wrap gap-3 items-end">
-          <div>
-            <p className="text-sm mb-2">Apply to</p>
-            <select value={scope} onChange={(e) => setScope(e.target.value)} className="px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm">
-              <option value="CATEGORY">Category</option>
-              <option value="SUBCATEGORY">Sub-category</option>
-              <option value="ALL">All products</option>
-            </select>
-          </div>
-          {scope !== 'ALL' && (
-            <div>
-              <p className="text-sm mb-2">{scope === 'CATEGORY' ? 'Category' : 'Sub-category'}</p>
-              {scope === 'CATEGORY' ? (
-                <select value={scopeValue} onChange={(e) => setScopeValue(e.target.value)} className="px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm">
-                  {CATEGORY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              ) : (
-                <input value={scopeValue} onChange={(e) => setScopeValue(e.target.value)} placeholder="e.g. Topwear" className="px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm" />
-              )}
-            </div>
-          )}
-          <div>
-            <p className="text-sm mb-2">Discount type</p>
-            <select value={type} onChange={(e) => setType(e.target.value)} className="px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm">
-              <option value="PERCENT">Percent %</option>
-              <option value="FLAT">Flat {currency}</option>
-            </select>
-          </div>
-          <div>
-            <p className="text-sm mb-2">Value</p>
-            <input
-              type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)}
-              placeholder={type === 'PERCENT' ? 'e.g. 20' : 'e.g. 100'}
-              className="w-32 px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm"
-            />
-          </div>
-          <button type="submit" disabled={submitting} className="px-6 py-2.5 bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60 text-sm">
-            {submitting ? 'Applying…' : 'Apply Discount'}
-          </button>
-        </div>
-      </form>
-
-      <div className="bg-white border border-gray-100 rounded-2xl shadow-soft p-6">
-        <div className="flex items-center justify-between mb-4">
-          <p className="font-medium">Currently on Sale ({onSale.length})</p>
-          {onSale.length > 0 && (
-            <button onClick={clearAll} className="text-xs text-red-500 hover:underline">Clear all discounts</button>
-          )}
-        </div>
-        {loadingSale ? (
-          <p className="text-sm text-gray-400">Loading…</p>
-        ) : onSale.length === 0 ? (
-          <p className="text-sm text-gray-400">No products are currently discounted.</p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {onSale.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 text-sm border-b border-gray-50 pb-3 last:border-0 last:pb-0">
-                <img src={p.images?.[0]} alt="" className="w-10 h-10 rounded-lg object-cover" />
-                <div className="flex-1 min-w-0">
-                  <p className="truncate">{p.name}</p>
-                  <p className="text-xs">
-                    <span className="text-accent-600 font-medium">{currency}{p.price}</span>{' '}
-                    <span className="text-gray-400 line-through">{currency}{p.compareAtPrice}</span>
-                  </p>
-                </div>
-                <button onClick={() => clearOne(p.id)} className="text-xs text-gray-400 hover:text-red-500">Remove</button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+    return (
+        <Loaded state={state}>
+            {(products) => {
+                const onSale = products.filter((p) => p.compareAtPrice > p.price);
+                const choices = [...new Set(products.map((p) => (scope === 'CATEGORY' ? p.category : p.subCategory)))].sort();
+                const chosen = scope === 'ALL' ? products : products.filter((p) => (scope === 'CATEGORY' ? p.category : p.subCategory) === target);
+                const amount = Number(value);
+                const good = amount > 0 && (type !== 'PERCENT' || amount < 100) && chosen.length > 0;
+                const start = async () => {
+                    const off = type === 'PERCENT' ? `${amount}%` : money(amount);
+                    if (!await confirm({ title: 'Start this sale?', text: `${off} off ${count(chosen.length, 'product')}. Shoppers see the new prices right away.`, yes: 'Start sale', safe: true })) return;
+                    if (await run(() => api.post('/api/discounts/apply', { scope, scopeValue: scope === 'ALL' ? undefined : target, type, value: amount }), { done: 'The sale is on', key: 'start' })) { setValue(''); state.reload(); }
+                };
+                const end = async (ids) => {
+                    if (!ids && !await confirm({ title: 'End the whole sale?', text: `${count(onSale.length, 'product')} go back to the normal price.`, yes: 'End sale', no: 'Keep it on' })) return;
+                    if (await run(() => api.post('/api/discounts/clear', ids ? { scope: 'PRODUCTS', productIds: ids } : { scope: 'ALL' }), { done: 'Back to the normal price', key: ids?.[0] || 'end' })) state.reload();
+                };
+                return (
+                    <div className="grid gap-5 lg:grid-cols-[1fr_1.3fr] lg:items-start">
+                        <Panel title="Start a sale">
+                            <p className="mb-2 text-[15px] font-medium">On which products</p>
+                            <div className="flex flex-wrap gap-2">{[['ALL', 'Everything'], ['CATEGORY', 'One category'], ['SUBCATEGORY', 'One type']].map(([v, l]) => <Chip key={v} active={scope === v} onClick={() => { setScope(v); setTarget(''); }}>{l}</Chip>)}</div>
+                            {scope !== 'ALL' && <Field as="select" label={scope === 'CATEGORY' ? 'Category' : 'Type'} value={target} onChange={(e) => setTarget(e.target.value)} className="mt-4"><option value="">Choose one</option>{choices.map((c) => <option key={c}>{c}</option>)}</Field>}
+                            <p className="mb-2 mt-4 text-[15px] font-medium">How much off</p>
+                            <div className="flex gap-2"><Chip active={type === 'PERCENT'} onClick={() => setType('PERCENT')}>Percent</Chip><Chip active={type === 'FLAT'} onClick={() => setType('FLAT')}>Rupees</Chip></div>
+                            <Field label={type === 'PERCENT' ? 'Percent off' : 'Rupees off each'} type="number" inputMode="numeric" min="1" value={value} onChange={(e) => setValue(e.target.value)} className="mt-4" />
+                            <Button className="mt-5 w-full" disabled={!good} busy={busy === 'start'} onClick={start}>Start sale</Button>
+                        </Panel>
+                        <Panel title={`On sale now (${onSale.length})`} action={onSale.length > 1 && <Button size="sm" variant="danger" busy={busy === 'end'} onClick={() => end()}>End all</Button>}>
+                            {onSale.length === 0 ? <Empty icon="tag" title="Nothing is on sale" /> : <ul className="divide-y divide-line">{onSale.map((p) => <li key={p.id} className="flex items-center gap-3 py-3"><Thumb src={p.images?.[0]} /><div className="min-w-0 flex-1"><p className="truncate font-medium">{p.name}</p><p className="price"><b className="font-semibold text-madder-600">{money(p.price)}</b> <s className="text-sm text-muted">{money(p.compareAtPrice)}</s></p></div><Button size="sm" variant="quiet" busy={busy === p.id} onClick={() => end([p.id])}>End</Button></li>)}</ul>}
+                        </Panel>
+                    </div>
+                );
+            }}
+        </Loaded>
+    );
 };
 
 export default Discounts;

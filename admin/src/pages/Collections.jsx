@@ -1,119 +1,51 @@
-import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { useCallback, useState } from 'react';
+import { useAction, useAdmin, usePageTitle } from '../context';
 import { api } from '../lib/apiClient';
-import { handleAxiosError } from '../utils/handleAxiosError';
-
-const emptyForm = { name: '', description: '', sortOrder: 0 };
+import { count } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import { fetchProducts } from './Products';
+import { Loaded, Thumb } from '../components/bits';
+import PhotoPicker from '../components/PhotoPicker';
+import { Button, Empty, Field, IconButton, Sheet, Switch } from '../components/ui';
 
 const Collections = () => {
-  const [collections, setCollections] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState(emptyForm);
-  const [imageFile, setImageFile] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const fetchCollections = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/api/collections/admin/list');
-      setCollections(res.data.data.collections);
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to load collections'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchCollections(); }, []);
-
-  const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      const formData = new FormData();
-      Object.entries(form).forEach(([k, v]) => { if (v !== '') formData.append(k, v); });
-      if (imageFile) formData.append('image', imageFile);
-      await api.post('/api/collections/admin', formData);
-      toast.success('Collection created');
-      setForm(emptyForm);
-      setImageFile(null);
-      fetchCollections();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to create collection'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const toggleActive = async (c) => {
-    try {
-      await api.patch(`/api/collections/admin/${c.id}`, { active: !c.active });
-      fetchCollections();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to update collection'));
-    }
-  };
-
-  const removeCollection = async (id) => {
-    try {
-      await api.delete(`/api/collections/admin/${id}`);
-      toast.success('Collection removed');
-      fetchCollections();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to remove collection'));
-    }
-  };
-
-  const inputClass = 'px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm transition-colors duration-250';
-
-  return (
-    <div className="flex flex-col gap-6">
-      <p className="text-lg font-medium">Collections</p>
-      <p className="text-xs text-gray-400 -mt-4">
-        Named groupings (e.g. &quot;New Arrivals&quot;, &quot;Winter Essentials&quot;) — type a collection&apos;s name exactly into a product&apos;s Collection field to include it here.
-      </p>
-
-      <form onSubmit={onSubmit} className="bg-white border border-gray-100 rounded-2xl shadow-soft p-6 flex flex-col gap-4 max-w-2xl">
-        <p className="font-medium">Create Collection</p>
-        <input name="name" value={form.name} onChange={onChange} placeholder="Name (e.g. New Arrivals)" required className={inputClass} />
-        <input name="description" value={form.description} onChange={onChange} placeholder="Description (optional)" className={inputClass} />
-        <label className="text-sm text-gray-500">
-          Cover image (optional):{' '}
-          <input type="file" accept="image/*" onChange={(e) => setImageFile(e.target.files[0])} className="text-xs" />
-        </label>
-        <button type="submit" disabled={submitting} className="self-start px-8 py-2.5 bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60 text-sm">
-          {submitting ? 'Creating…' : 'Create Collection'}
-        </button>
-      </form>
-
-      {loading ? (
-        <p className="py-8 text-center text-gray-400">Loading…</p>
-      ) : collections.length === 0 ? (
-        <div className="bg-white border border-gray-100 rounded-2xl shadow-soft py-12 text-center text-gray-400">No collections yet.</div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {collections.map((c) => (
-            <div key={c.id} className="bg-white border border-gray-100 rounded-2xl shadow-soft overflow-hidden">
-              {c.imageUrl && <img src={c.imageUrl} alt={c.name} className="w-full h-28 object-cover" />}
-              <div className="p-4">
-                <p className="font-medium text-sm">{c.name}</p>
-                {c.description && <p className="text-xs text-gray-500 mt-0.5">{c.description}</p>}
-                <p className="text-xs text-gray-400 mt-1">{c.productCount} product{c.productCount === 1 ? '' : 's'}</p>
-                <div className="flex items-center justify-between mt-3">
-                  <button onClick={() => toggleActive(c)} className={`text-xs px-2.5 py-1 rounded-full ${c.active ? 'bg-accent-50 text-accent-700' : 'bg-gray-100 text-gray-500'}`}>
-                    {c.active ? 'Active' : 'Inactive'}
-                  </button>
-                  <button onClick={() => removeCollection(c.id)} className="text-xs text-red-500 hover:underline">Delete</button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    usePageTitle('Collections');
+    const { confirm } = useAdmin();
+    const [run, busy] = useAction();
+    const [form, setForm] = useState(null);
+    const state = useLoad(useCallback(async () => {
+        const [list, products] = await Promise.all([api.get('/api/collections/admin/list'), fetchProducts().catch(() => [])]);
+        return list.data.data.collections.map((c) => ({ ...c, count: products.filter((p) => p.collectionName === c.name).length }));
+    }, []));
+    const save = async (e) => {
+        e.preventDefault();
+        const data = new FormData();
+        data.append('name', form.name.trim());
+        data.append('description', form.description.trim());
+        const photo = form.photos[0];
+        if (photo) data.append(typeof photo === 'string' ? 'imageUrl' : 'image', photo);
+        if (await run(() => (form.id ? api.patch(`/api/collections/admin/${form.id}`, data) : api.post('/api/collections/admin', data)), { done: 'Collection saved' })) { setForm(null); state.reload(); }
+    };
+    const toggle = async (c, active) => { if (await run(() => api.patch(`/api/collections/admin/${c.id}`, { active }), { done: active ? 'Collection is showing' : 'Collection is hidden', key: c.id })) state.reload(); };
+    const remove = async (c) => { if (await confirm({ title: `Delete ${c.name}?`, text: 'The products in it stay in the store.', no: 'Keep it' }) && await run(() => api.delete(`/api/collections/admin/${c.id}`), { done: 'Collection deleted' })) state.reload(); };
+    return (
+        <>
+            <Button className="mb-4 w-full md:w-auto" onClick={() => setForm({ name: '', description: '', photos: [] })}>New collection</Button>
+            <Loaded state={state}>
+                {(list) => (list.length === 0 ? <Empty icon="gift" title="No collections yet">Group products for a season or a festival, like Pongal or School uniforms.</Empty> : (
+                    <ul className="grid gap-4 md:grid-cols-2">{list.map((c) => <li key={c.id} className="rounded-lg border border-line bg-white p-4"><div className="flex items-start gap-3">{c.imageUrl && <Thumb src={c.imageUrl} className="h-16 w-16" />}<div className="min-w-0 flex-1"><p className="font-semibold">{c.name}</p><p className="text-[15px] text-muted">{c.description}</p><p className="text-[15px]">{count(c.count, 'product')}</p></div><IconButton icon="edit" label={`Edit ${c.name}`} onClick={() => setForm({ id: c.id, oldName: c.name, name: c.name, description: c.description || '', photos: c.imageUrl ? [c.imageUrl] : [] })} /><IconButton icon="trash" label={`Delete ${c.name}`} onClick={() => remove(c)} className="!text-muted" /></div><Switch checked={c.active} onChange={(v) => toggle(c, v)} label={c.active ? 'Showing' : 'Hidden'} disabled={busy === c.id} /></li>)}</ul>
+                ))}
+            </Loaded>
+            <Sheet open={Boolean(form)} onClose={() => setForm(null)} title={form?.id ? 'Edit collection' : 'New collection'}>
+                {form && <form onSubmit={save} className="space-y-4">
+                    <Field label="Name" required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} hint={form.id && form.name !== form.oldName ? 'Products keep the old name. Choose the new one on each product.' : 'Then choose it on each product, under More details'} />
+                    <Field label="Short text (optional)" maxLength={300} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                    <div><p className="mb-2 text-[15px] font-medium">Picture (optional)</p><PhotoPicker max={1} shape="aspect-[16/9]" photos={form.photos} onChange={(photos) => setForm({ ...form, photos })} /></div>
+                    <Button type="submit" busy={busy === 'busy'} className="w-full">Save collection</Button>
+                </form>}
+            </Sheet>
+        </>
+    );
 };
 
 export default Collections;

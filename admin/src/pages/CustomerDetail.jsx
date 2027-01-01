@@ -1,153 +1,49 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { currency } from '../config';
+import { useCallback, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useAction, usePageTitle } from '../context';
 import { api } from '../lib/apiClient';
-import { handleAxiosError } from '../utils/handleAxiosError';
+import { shortDate } from '../lib/dates';
+import { money, orderNo } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import { Loaded, OrderStatus, Stat } from '../components/bits';
+import { Button, Chip, Field, Panel, Sheet } from '../components/ui';
 
-const STATUS_LABELS = {
-  ORDER_PLACED: 'Order Placed', PACKING: 'Packing', SHIPPED: 'Shipped',
-  OUT_FOR_DELIVERY: 'Out for Delivery', DELIVERED: 'Delivered', CANCELLED: 'Cancelled',
-};
+const REASONS = { order_earned: 'From an order', order_redeemed: 'Spent on an order', order_cancelled_refund: 'Back from a cancelled order', referral_signup_bonus: 'Welcome bonus', referral_bonus: 'A friend ordered', admin_adjustment: 'Changed by you' };
 
 const CustomerDetail = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const [customer, setCustomer] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [loyalty, setLoyalty] = useState(null);
-  const [adjustPoints, setAdjustPoints] = useState('');
-  const [adjustReason, setAdjustReason] = useState('');
-  const [adjusting, setAdjusting] = useState(false);
-
-  const loadLoyalty = async () => {
-    try {
-      const res = await api.get(`/api/loyalty/admin/${id}`);
-      setLoyalty(res.data.data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await api.get(`/api/customers/${id}`);
-        setCustomer(res.data.data.customer);
-      } catch (error) {
-        toast.error(handleAxiosError(error, 'Failed to load customer'));
-        navigate('/customers');
-      } finally {
-        setLoading(false);
-      }
-    })();
-    loadLoyalty();
-  }, [id]);
-
-  const submitAdjust = async (e) => {
-    e.preventDefault();
-    const points = Number(adjustPoints);
-    if (!points) {
-      toast.error('Enter a non-zero number of points');
-      return;
-    }
-    setAdjusting(true);
-    try {
-      await api.post('/api/loyalty/admin/adjust', { userId: id, points, reason: adjustReason || undefined });
-      toast.success('Points balance updated');
-      setAdjustPoints('');
-      setAdjustReason('');
-      await loadLoyalty();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to adjust points'));
-    } finally {
-      setAdjusting(false);
-    }
-  };
-
-  if (loading) return <p className="py-16 text-center text-gray-400">Loading…</p>;
-  if (!customer) return null;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <button onClick={() => navigate('/customers')} className="text-sm text-gray-500 hover:text-ink self-start">← Back to customers</button>
-
-      <div className="bg-white border border-gray-100 rounded-2xl shadow-soft p-6 flex items-center gap-5 flex-wrap">
-        <div className="w-14 h-14 rounded-full bg-accent-100 text-accent-700 font-bold text-lg flex items-center justify-center">
-          {customer.name?.[0]?.toUpperCase()}
-        </div>
-        <div className="flex-1 min-w-[200px]">
-          <p className="text-lg font-semibold">{customer.name}</p>
-          <p className="text-sm text-gray-500">{customer.email}</p>
-          <p className="text-xs text-gray-400 mt-1">Joined {new Date(customer.createdAt).toLocaleDateString()}</p>
-        </div>
-        <div className="text-right">
-          <p className="text-2xl font-bold text-accent-600">{currency}{customer.totalSpend.toLocaleString('en-IN')}</p>
-          <p className="text-xs text-gray-400">{customer.orders.length} order{customer.orders.length === 1 ? '' : 's'}</p>
-        </div>
-      </div>
-
-      <div className="bg-white border border-gray-100 rounded-2xl shadow-soft overflow-hidden">
-        <div className="px-4 py-3 bg-gray-50 text-xs font-medium text-gray-500 grid grid-cols-4">
-          <p>Order</p><p>Date</p><p>Status</p><p>Amount</p>
-        </div>
-        {customer.orders.length === 0 ? (
-          <p className="py-8 text-center text-gray-400">No orders yet.</p>
-        ) : customer.orders.map((o) => (
-          <div key={o.id} className="grid grid-cols-4 px-4 py-3 border-t border-gray-50 text-sm items-center">
-            <p className="text-xs">#{o.id.slice(0, 8).toUpperCase()}</p>
-            <p className="text-gray-500 text-xs">{new Date(o.createdAt).toLocaleDateString()}</p>
-            <p className="text-xs px-2 py-1 rounded-full bg-accent-50 text-accent-700 w-fit">{STATUS_LABELS[o.status] || o.status}</p>
-            <p className="font-medium">{currency}{o.amount}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-white border border-gray-100 rounded-2xl shadow-soft p-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium">Loyalty Points</p>
-          <p className="text-2xl font-bold text-accent-600">{loyalty?.balance ?? '—'}</p>
-        </div>
-
-        <form onSubmit={submitAdjust} className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="number"
-            value={adjustPoints}
-            onChange={(e) => setAdjustPoints(e.target.value)}
-            placeholder="±points (e.g. 50 or -20)"
-            className="px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-xs w-44"
-          />
-          <input
-            type="text"
-            value={adjustReason}
-            onChange={(e) => setAdjustReason(e.target.value)}
-            placeholder="Reason (optional)"
-            className="flex-1 px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-xs"
-          />
-          <button
-            type="submit"
-            disabled={adjusting}
-            className="text-xs px-4 py-2 bg-ink text-white rounded-full hover:bg-accent-600 transition-colors duration-250 disabled:opacity-60 shrink-0"
-          >
-            {adjusting ? 'Applying…' : 'Apply'}
-          </button>
-        </form>
-
-        {loyalty?.ledger?.length > 0 && (
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-gray-50 max-h-56 overflow-y-auto">
-            {loyalty.ledger.map((entry) => (
-              <div key={entry.id} className="flex items-center justify-between text-xs">
-                <p className="text-gray-500">{entry.reason.replace(/_/g, ' ')} · {new Date(entry.createdAt).toLocaleDateString()}</p>
-                <p className={entry.points >= 0 ? 'text-green-600 font-medium' : 'text-red-500 font-medium'}>
-                  {entry.points >= 0 ? '+' : ''}{entry.points}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+    usePageTitle('Customer');
+    const { id } = useParams();
+    const navigate = useNavigate();
+    const [run, busy] = useAction();
+    const [open, setOpen] = useState(false);
+    const [form, setForm] = useState({ way: 1, points: '', reason: '' });
+    const state = useLoad(useCallback(async () => {
+        const [customer, loyalty] = await Promise.all([api.get(`/api/customers/${id}`), api.get(`/api/loyalty/admin/${id}`)]);
+        return { ...customer.data.data.customer, ...loyalty.data.data };
+    }, [id]));
+    const save = async () => {
+        const points = form.way * Number(form.points);
+        if (await run(() => api.post('/api/loyalty/admin/adjust', { userId: id, points, reason: form.reason.trim() || undefined }), { done: 'Points changed' })) { setOpen(false); setForm({ way: 1, points: '', reason: '' }); state.reload(); }
+    };
+    return (
+        <Loaded state={state}>
+            {(c) => (
+                <div className="space-y-5">
+                    <div><h2 className="text-2xl font-bold">{c.name}</h2><a href={`mailto:${c.email}`} className="break-all text-indigo-600 underline underline-offset-4">{c.email}</a><p className="text-muted">Joined {shortDate(c.createdAt)}</p></div>
+                    <div className="grid grid-cols-3 gap-3"><Stat label="Spent" value={money(c.totalSpend)} /><Stat label="Orders" value={c.orders.length} /><Stat label="Points" value={c.balance} /></div>
+                    <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+                        <Panel title="Orders">{c.orders.length === 0 ? <p className="text-muted">No orders yet.</p> : <ul className="divide-y divide-line">{c.orders.map((o) => <li key={o.id}><button type="button" onClick={() => navigate(`/orders/${o.id}`)} className="flex w-full items-center gap-3 py-3 text-left"><span className="flex-1"><b className="block font-medium">{orderNo(o.id)}</b><span className="text-sm text-muted">{shortDate(o.createdAt)}</span></span><OrderStatus status={o.status} /><span className="price font-semibold">{money(o.amount)}</span></button></li>)}</ul>}</Panel>
+                        <Panel title="Points" action={<Button size="sm" variant="quiet" onClick={() => setOpen(true)}>Change</Button>}>{c.ledger.length === 0 ? <p className="text-muted">No points yet.</p> : <ul className="divide-y divide-line">{c.ledger.slice(0, 20).map((l) => <li key={l.id} className="flex justify-between gap-3 py-2.5"><span>{REASONS[l.reason] || l.reason}<span className="block text-sm text-muted">{shortDate(l.createdAt)}</span></span><span className={`price font-semibold ${l.points > 0 ? 'text-leaf-700' : ''}`}>{l.points > 0 ? '+' : ''}{l.points}</span></li>)}</ul>}</Panel>
+                    </div>
+                    <Sheet open={open} onClose={() => setOpen(false)} title="Change points" footer={<Button className="w-full" onClick={save} busy={Boolean(busy)} disabled={!(Number(form.points) > 0)}>Save</Button>}>
+                        <div className="flex gap-2"><Chip active={form.way === 1} onClick={() => setForm({ ...form, way: 1 })}>Give points</Chip><Chip active={form.way === -1} onClick={() => setForm({ ...form, way: -1 })}>Take points</Chip></div>
+                        <Field label="How many" type="number" inputMode="numeric" min="1" value={form.points} onChange={(e) => setForm({ ...form, points: e.target.value })} className="mt-4" />
+                        <Field label="Reason (optional)" value={form.reason} maxLength={40} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="mt-4" />
+                    </Sheet>
+                </div>
+            )}
+        </Loaded>
+    );
 };
 
 export default CustomerDetail;

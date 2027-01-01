@@ -1,114 +1,117 @@
-import { Route, Routes, Navigate } from "react-router-dom"
-import Navbar from "./components/Navbar"
-import Sidebar from "./components/Sidebar"
-import Dashboard from "./pages/Dashboard"
-import Add from "./pages/Add"
-import Edit from "./pages/Edit"
-import List from "./pages/List"
-import Orders from "./pages/Orders"
-import Coupons from "./pages/Coupons"
-import Discounts from "./pages/Discounts"
-import Banners from "./pages/Banners"
-import Collections from "./pages/Collections"
-import Customers from "./pages/Customers"
-import CustomerDetail from "./pages/CustomerDetail"
-import Reviews from "./pages/Reviews"
-import Returns from "./pages/Returns"
-import Questions from "./pages/Questions"
-import Settings from "./pages/Settings"
-import AdminUsers from "./pages/AdminUsers"
-import Stock from "./pages/inventory/Stock"
-import LowStock from "./pages/inventory/LowStock"
-import StockAdjustment from "./pages/inventory/StockAdjustment"
-import SalesReport from "./pages/reports/Sales"
-import ProductsReport from "./pages/reports/Products"
-import CustomersReport from "./pages/reports/Customers"
-import InventoryReport from "./pages/reports/Inventory"
-import { useEffect, useState } from "react"
-import Login from "./components/Login"
-import { ToastContainer } from 'react-toastify'
-import 'react-toastify/ReactToastify.css'
-import { api, refreshAccessToken, setAccessToken } from "./lib/apiClient"
-export { backendurl, currency } from './config'
+import { lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { AdminContext, TitleProvider, useConfirm } from './context';
+import { api, refreshAccessToken, setAccessToken, setAuthChangeListener } from './lib/apiClient';
+import { LogoMark } from './components/Logo';
+import Shell from './components/layout/Shell';
+import Login from './pages/Login';
+import Home from './pages/Home';
 
-function App() {
-  const [user, setUser] = useState(null)
-  const [authReady, setAuthReady] = useState(false)
+const page = (load) => lazy(load);
+const Orders = page(() => import('./pages/Orders'));
+const OrderDetail = page(() => import('./pages/OrderDetail'));
+const Products = page(() => import('./pages/Products'));
+const ProductForm = page(() => import('./pages/ProductForm'));
+const Stock = page(() => import('./pages/Stock'));
+const Returns = page(() => import('./pages/Returns'));
+const Customers = page(() => import('./pages/Customers'));
+const CustomerDetail = page(() => import('./pages/CustomerDetail'));
+const Questions = page(() => import('./pages/Questions'));
+const Reviews = page(() => import('./pages/Reviews'));
+const Discounts = page(() => import('./pages/Discounts'));
+const Coupons = page(() => import('./pages/Coupons'));
+const Banners = page(() => import('./pages/Banners'));
+const Collections = page(() => import('./pages/Collections'));
+const Newsletter = page(() => import('./pages/Newsletter'));
+const Reports = page(() => import('./pages/Reports'));
+const Settings = page(() => import('./pages/Settings'));
+const Team = page(() => import('./pages/Team'));
+const More = page(() => import('./pages/More'));
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const token = await refreshAccessToken()
-        if (token) {
-          const res = await api.get('/api/auth/me')
-          const me = res.data.data.user
-          if (me.role === 'ADMIN' || me.role === 'SUPER_ADMIN') {
-            setUser(me)
-          } else {
-            setAccessToken(null)
-          }
+// Addresses from before the redesign, so bookmarks keep working.
+const MOVED = {
+    '/dashboard': '/', '/list': '/products', '/add': '/products/new', '/inventory/*': '/stock',
+    '/reports/:tab': '/reports', '/admin-users': '/team',
+};
+const MovedEdit = () => <Navigate to={`/products/${useParams().id}`} replace />;
+const EditProduct = () => <ProductForm key={useParams().id} />;
+
+const isAdmin = (user) => user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+
+const App = () => {
+    const [user, setUser] = useState(null);
+    const [state, setState] = useState('checking'); // checking, offline, ready
+    const [confirm, dialog] = useConfirm();
+
+    const check = useCallback(async () => {
+        setState('checking');
+        try {
+            if (await refreshAccessToken()) {
+                const me = (await api.get('/api/auth/me')).data.data.user;
+                if (isAdmin(me)) setUser(me);
+                else setAccessToken(null);
+            }
+            setState('ready');
+        } catch (error) {
+            setAccessToken(null);
+            // Without an answer we can't know if someone is signed in.
+            setState(error.response ? 'ready' : 'offline');
         }
-      } catch {
-        setAccessToken(null)
-      } finally {
-        setAuthReady(true)
-      }
-    })()
-  }, [])
+    }, []);
 
-  if (!authReady) {
-    return <div className="min-h-screen flex items-center justify-center text-gray-400">Loading…</div>
-  }
+    useEffect(() => {
+        setAuthChangeListener((token) => { if (!token) setUser(null); });
+        check();
+    }, [check]);
 
-  return (
-    <div className="bg-gray-50 min-h-screen">
-      <ToastContainer />
-      {
-        !user ? <Login setUser={setUser} /> : (
-          <>
-            <Navbar user={user} setUser={setUser} />
-            <hr />
-            <div className="flex w-full">
-              <Sidebar isSuperAdmin={user.role === 'SUPER_ADMIN'} />
-              <div className="w-[70%] mx-auto ml-[max(5vw,25px)] my-8 text-gray-600 text-base">
-                <Routes>
-                  <Route path="/dashboard" element={<Dashboard />} />
+    const logout = useCallback(async () => {
+        try { await api.post('/api/auth/logout'); } catch { /* signed out here either way */ }
+        setAccessToken(null);
+        setUser(null);
+    }, []);
 
-                  <Route path="/inventory/stock" element={<Stock />} />
-                  <Route path="/inventory/low-stock" element={<LowStock />} />
-                  <Route path="/inventory/adjust" element={<StockAdjustment />} />
+    const admin = useMemo(() => ({ user, logout, confirm }), [user, logout, confirm]);
 
-                  <Route path="/add" element={<Add />} />
-                  <Route path="/edit/:id" element={<Edit />} />
-                  <Route path="/list" element={<List />} />
-                  <Route path="/orders" element={<Orders />} />
-                  <Route path="/customers" element={<Customers />} />
-                  <Route path="/customers/:id" element={<CustomerDetail />} />
-                  <Route path="/reviews" element={<Reviews />} />
-                  <Route path="/returns" element={<Returns />} />
-                  <Route path="/questions" element={<Questions />} />
-                  <Route path="/coupons" element={<Coupons />} />
-                  <Route path="/discounts" element={<Discounts />} />
-                  <Route path="/banners" element={<Banners />} />
-                  <Route path="/collections" element={<Collections />} />
+    if (state === 'checking') {
+        return <div role="status" className="grid min-h-dvh place-items-center bg-ink"><span className="flex animate-pulse flex-col items-center gap-4 text-white"><LogoMark onDark className="h-20 w-24" />Opening the admin panel</span></div>;
+    }
+    if (!user) return <Login onSignIn={setUser} isAdmin={isAdmin} offline={state === 'offline'} onRetry={check} />;
 
-                  <Route path="/reports/sales" element={<SalesReport />} />
-                  <Route path="/reports/products" element={<ProductsReport />} />
-                  <Route path="/reports/customers" element={<CustomersReport />} />
-                  <Route path="/reports/inventory" element={<InventoryReport />} />
+    return (
+        <AdminContext.Provider value={admin}>
+            <TitleProvider>
+                <Shell>
+                    <Routes>
+                        <Route path="/" element={<Home />} />
+                        <Route path="/orders" element={<Orders />} />
+                        <Route path="/orders/:id" element={<OrderDetail />} />
+                        <Route path="/products" element={<Products />} />
+                        <Route path="/products/new" element={<ProductForm key="new" />} />
+                        <Route path="/products/:id" element={<EditProduct />} />
+                        <Route path="/edit/:id" element={<MovedEdit />} />
+                        <Route path="/stock" element={<Stock />} />
+                        <Route path="/returns" element={<Returns />} />
+                        <Route path="/customers" element={<Customers />} />
+                        <Route path="/customers/:id" element={<CustomerDetail />} />
+                        <Route path="/questions" element={<Questions />} />
+                        <Route path="/reviews" element={<Reviews />} />
+                        <Route path="/discounts" element={<Discounts />} />
+                        <Route path="/coupons" element={<Coupons />} />
+                        <Route path="/banners" element={<Banners />} />
+                        <Route path="/collections" element={<Collections />} />
+                        <Route path="/newsletter" element={<Newsletter />} />
+                        <Route path="/reports" element={<Reports />} />
+                        <Route path="/settings" element={<Settings />} />
+                        {user.role === 'SUPER_ADMIN' && <Route path="/team" element={<Team />} />}
+                        <Route path="/more" element={<More />} />
+                        {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                </Shell>
+                {dialog}
+            </TitleProvider>
+        </AdminContext.Provider>
+    );
+};
 
-                  <Route path="/settings" element={<Settings />} />
-                  <Route path="/admin-users" element={user.role === 'SUPER_ADMIN' ? <AdminUsers /> : <Navigate to="/dashboard" replace />} />
-
-                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
-                </Routes>
-              </div>
-            </div>
-          </>
-        )
-      }
-    </div>
-  )
-}
-
-export default App
+export default App;

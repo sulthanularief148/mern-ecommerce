@@ -1,100 +1,49 @@
-import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
+import { useCallback, useState } from 'react';
+import { useAction, usePageTitle } from '../context';
 import { api } from '../lib/apiClient';
-import { handleAxiosError } from '../utils/handleAxiosError';
+import { useLoad } from '../lib/useLoad';
+import { Loaded, Tag } from '../components/bits';
+import { Button, Field, Panel, Switch } from '../components/ui';
 
-const FIELDS = [
-  { name: 'storeName', label: 'Store Name', type: 'text' },
-  { name: 'supportEmail', label: 'Support Email', type: 'email' },
-  { name: 'supportPhone', label: 'Support Phone', type: 'text' },
-  { name: 'address', label: 'Store Address', type: 'text' },
-  { name: 'currencySymbol', label: 'Currency Symbol', type: 'text' },
-  { name: 'taxRatePercent', label: 'Tax Rate (%)', type: 'number' },
-  { name: 'standardShippingFee', label: 'Standard Shipping Fee', type: 'number' },
-  { name: 'expressShippingFee', label: 'Express Shipping Fee', type: 'number' },
-  { name: 'freeShippingThreshold', label: 'Free Shipping Threshold', type: 'number' },
-  { name: 'socialInstagram', label: 'Instagram URL', type: 'text' },
-  { name: 'socialFacebook', label: 'Facebook URL', type: 'text' },
-];
+const NUMBERS = ['taxRatePercent', 'standardShippingFee', 'expressShippingFee', 'freeShippingThreshold', 'pointsPerCurrencyUnit', 'pointValueInCurrency', 'referralSignupBonusPoints', 'referralBonusPoints'];
+const TEXTS = ['storeName', 'supportEmail', 'supportPhone', 'address', 'socialInstagram', 'socialFacebook', 'announcement'];
 
-const LOYALTY_FIELDS = [
-  { name: 'pointsPerCurrencyUnit', label: 'Points Earned per ₹1 Spent', type: 'number', step: '0.01' },
-  { name: 'pointValueInCurrency', label: 'Value of 1 Point (₹)', type: 'number', step: '0.01' },
-  { name: 'referralSignupBonusPoints', label: 'Signup Bonus (points, for using a referral code)', type: 'number' },
-  { name: 'referralBonusPoints', label: "Referrer's Bonus (points, on referred user's first order)", type: 'number' },
-];
+const Online = ({ name, ready }) => <p className="flex items-center justify-between py-2"><span className="font-medium">{name}</span>{ready ? <Tag tone="good">Ready</Tag> : <Tag tone="off">Not set up</Tag>}</p>;
+
+const Form = ({ settings, methods, reload }) => {
+    const [run, busy] = useAction();
+    const [form, setForm] = useState(() => ({ ...Object.fromEntries([...NUMBERS, ...TEXTS].map((k) => [k, String(settings[k] ?? '')])), codEnabled: settings.codEnabled !== false }));
+    const bind = (key) => ({ value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
+    const number = (key, label, more) => <Field label={label} type="number" inputMode="decimal" min="0" step="any" required {...bind(key)} {...more} />;
+    const save = async (e) => {
+        e.preventDefault();
+        const payload = { codEnabled: form.codEnabled };
+        TEXTS.forEach((k) => { payload[k] = form[k].trim(); });
+        NUMBERS.forEach((k) => { payload[k] = Number(form[k]); });
+        if (await run(() => api.patch('/api/settings', payload), { done: 'Settings saved. The store uses them now' })) reload();
+    };
+    return (
+        <form onSubmit={save} className="space-y-5">
+            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+                <Panel title="Message on the home page"><Field label="Shown at the top of the store" maxLength={160} placeholder="Free delivery this week" hint="Leave it empty to hide it" {...bind('announcement')} /></Panel>
+                <Panel title="Payment"><Switch checked={form.codEnabled} onChange={(v) => setForm({ ...form, codEnabled: v })} label="Cash on delivery" note="Shoppers can pay when it arrives" />{methods && <div className="mt-1 border-t border-line pt-1"><Online name="Razorpay (UPI, cards)" ready={methods.razorpay} /><Online name="Stripe (cards)" ready={methods.stripe} /><p className="text-sm text-muted">Online payment needs its keys added on the server first.</p></div>}</Panel>
+                <Panel title="Delivery and tax"><div className="grid grid-cols-2 gap-3">{number('standardShippingFee', 'Standard delivery (₹)')}{number('expressShippingFee', 'Express delivery (₹)')}{number('freeShippingThreshold', 'Free delivery over (₹)')}{number('taxRatePercent', 'Tax (%)', { max: 100 })}</div></Panel>
+                <Panel title="Points"><div className="grid grid-cols-2 gap-3">{number('pointsPerCurrencyUnit', 'Points for each ₹1')}{number('pointValueInCurrency', 'One point is worth (₹)')}{number('referralSignupBonusPoints', 'For joining by invite', { step: 1 })}{number('referralBonusPoints', 'For inviting a friend', { step: 1 })}</div></Panel>
+                <Panel title="Your store" className="space-y-4"><Field label="Store name" required maxLength={120} {...bind('storeName')} /><Field label="Phone" type="tel" maxLength={30} {...bind('supportPhone')} /><Field label="Email" type="email" required {...bind('supportEmail')} /><Field as="textarea" label="Address" maxLength={300} {...bind('address')} /></Panel>
+                <Panel title="Social pages" className="space-y-4"><Field label="Instagram link" inputMode="url" placeholder="https://instagram.com/yourstore" {...bind('socialInstagram')} /><Field label="Facebook link" inputMode="url" {...bind('socialFacebook')} /></Panel>
+            </div>
+            <Button type="submit" busy={Boolean(busy)} className="w-full lg:w-auto lg:px-10">Save settings</Button>
+        </form>
+    );
+};
 
 const Settings = () => {
-  const [form, setForm] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    api.get('/api/settings')
-      .then((res) => setForm(res.data.data.settings))
-      .catch((error) => toast.error(handleAxiosError(error, 'Failed to load settings')))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await api.patch('/api/settings', form);
-      setForm(res.data.data.settings);
-      toast.success('Settings saved');
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to save settings'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading || !form) return <p className="py-8 text-center text-gray-400">Loading…</p>;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <p className="text-lg font-medium">Settings</p>
-      <p className="text-xs text-gray-400 -mt-4">
-        Store details shown to customers. Tax rate, shipping fees, and free-shipping threshold here are live — checkout uses these values directly.
-      </p>
-
-      <form onSubmit={onSubmit} className="bg-white border border-gray-100 rounded-2xl shadow-soft p-6 max-w-2xl flex flex-col gap-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {FIELDS.map((f) => (
-            <div key={f.name}>
-              <p className="text-sm mb-2">{f.label}</p>
-              <input
-                name={f.name} type={f.type} value={form[f.name] ?? ''} onChange={onChange}
-                className="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm transition-colors duration-250"
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="pt-4 border-t border-gray-100">
-          <p className="text-sm font-medium mb-3">Loyalty &amp; Referrals</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {LOYALTY_FIELDS.map((f) => (
-              <div key={f.name}>
-                <p className="text-sm mb-2">{f.label}</p>
-                <input
-                  name={f.name} type={f.type} step={f.step} value={form[f.name] ?? ''} onChange={onChange}
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm transition-colors duration-250"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <button type="submit" disabled={saving} className="self-start px-8 py-2.5 bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60 text-sm">
-          {saving ? 'Saving…' : 'Save Settings'}
-        </button>
-      </form>
-    </div>
-  );
+    usePageTitle('Settings');
+    const state = useLoad(useCallback(async () => {
+        const [settings, open] = await Promise.all([api.get('/api/settings'), api.get('/api/settings/public').catch(() => null)]);
+        return { settings: settings.data.data.settings, methods: open?.data.data.settings.paymentMethods };
+    }, []));
+    return <Loaded state={state}>{(d) => <Form {...d} reload={state.reload} />}</Loaded>;
 };
 
 export default Settings;

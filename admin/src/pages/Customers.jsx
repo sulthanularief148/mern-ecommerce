@@ -1,67 +1,42 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { currency } from '../config';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { usePageTitle } from '../context';
 import { api } from '../lib/apiClient';
-import { handleAxiosError } from '../utils/handleAxiosError';
+import { shortDate } from '../lib/dates';
+import { count, money } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import { Loaded } from '../components/bits';
+import Table from '../components/Table';
+import { Button, Empty, SearchBox } from '../components/ui';
 
 const Customers = () => {
-  const [customers, setCustomers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+    usePageTitle('Customers');
+    const navigate = useNavigate();
+    const [text, setText] = useState('');
+    const [search, setSearch] = useState('');
+    const [page, setPage] = useState(1);
+    useEffect(() => { const t = setTimeout(() => { setSearch(text.trim()); setPage(1); }, 350); return () => clearTimeout(t); }, [text]);
+    const state = useLoad(useCallback(async () => (await api.get('/api/customers', { params: { limit: 50, page, search: search || undefined } })).data.data, [search, page]));
 
-  const fetchCustomers = async (q) => {
-    setLoading(true);
-    try {
-      const res = await api.get('/api/customers', { params: { limit: 50, search: q || undefined } });
-      setCustomers(res.data.data.customers);
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to load customers'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchCustomers(); }, []);
-
-  const onSearch = (e) => { e.preventDefault(); fetchCustomers(search); };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <p className="text-lg font-medium">Customers</p>
-        <form onSubmit={onSearch}>
-          <input
-            value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or email"
-            className="px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-sm transition-colors duration-250"
-          />
-        </form>
-      </div>
-
-      <div className="bg-white border border-gray-100 rounded-2xl shadow-soft overflow-hidden">
-        <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_0.5fr] px-4 py-3 bg-gray-50 text-xs font-medium text-gray-500">
-          <p>Customer</p><p>Joined</p><p>Orders</p><p>Total Spend</p><p></p>
-        </div>
-        {loading ? (
-          <p className="py-8 text-center text-gray-400">Loading…</p>
-        ) : customers.length === 0 ? (
-          <p className="py-8 text-center text-gray-400">No customers found.</p>
-        ) : customers.map((c) => (
-          <div key={c.id} className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1fr_0.5fr] items-center gap-1 px-4 py-3 border-t border-gray-50 text-sm">
-            <div>
-              <p>{c.name}</p>
-              <p className="text-xs text-gray-400">{c.email}</p>
-            </div>
-            <p className="text-gray-500 text-xs md:text-sm">{new Date(c.createdAt).toLocaleDateString()}</p>
-            <p>{c.orderCount}</p>
-            <p className="font-medium">{currency}{c.totalSpend.toLocaleString('en-IN')}</p>
-            <Link to={`/customers/${c.id}`} className="text-xs text-accent-600 hover:underline">View</Link>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+    return (
+        <>
+            <div className="mb-4 flex"><SearchBox value={text} onChange={setText} placeholder="Name or email" /></div>
+            <Loaded state={state}>
+                {(d) => (
+                    <>
+                        <p className="price mb-2 text-[15px] text-muted">{count(d.total, 'customer')}</p>
+                        <Table
+                            rows={d.customers} onOpen={(c) => navigate(`/customers/${c.id}`)}
+                            empty={<Empty icon="users" title={search ? 'No customer matches' : 'No customers yet'}>{search ? 'Try part of the name or email.' : 'People show up here when they create an account.'}</Empty>}
+                            card={(c) => <span className="flex items-center justify-between gap-3"><span className="min-w-0"><b className="block truncate font-medium">{c.name}</b><span className="block truncate text-sm text-muted">{c.email}</span></span><span className="price shrink-0 text-right"><b className="font-semibold">{money(c.totalSpend)}</b><span className="block text-sm text-muted">{count(c.orderCount, 'order')}</span></span></span>}
+                            columns={[{ title: 'Name', render: (c) => <b className="font-medium">{c.name}</b> }, { title: 'Email', render: (c) => c.email }, { title: 'Joined', render: (c) => shortDate(c.createdAt) }, { title: 'Orders', align: 'right', render: (c) => c.orderCount }, { title: 'Spent', align: 'right', render: (c) => <b className="font-semibold">{money(c.totalSpend)}</b> }]}
+                        />
+                        {d.totalPages > 1 && <div className="mt-5 flex items-center justify-center gap-4"><Button size="sm" variant="quiet" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="price">Page {page} of {d.totalPages}</span><Button size="sm" variant="quiet" disabled={page === d.totalPages} onClick={() => setPage(page + 1)}>Next</Button></div>}
+                    </>
+                )}
+            </Loaded>
+        </>
+    );
 };
 
 export default Customers;

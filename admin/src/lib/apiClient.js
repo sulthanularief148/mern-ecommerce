@@ -1,6 +1,13 @@
 import axios from 'axios';
-import { backendurl } from '../config';
 
+const backendurl = import.meta.env.VITE_BACKEND_URL || '';
+// Photo uploads on a phone connection need longer than a normal request.
+const TIMEOUT = 60000;
+
+// The access token lives in memory only (module-level variable), never in
+// localStorage/sessionStorage: that's what keeps it safe from XSS reading
+// it off disk. The refresh token is an httpOnly cookie the browser handles
+// automatically; withCredentials lets it round-trip on every request.
 let accessToken = null;
 let onAuthChange = () => {};
 
@@ -12,30 +19,29 @@ export function getAccessToken() {
     return accessToken;
 }
 
+// Lets the app react to forced logouts (refresh failed) without this
+// module needing to know anything about React state.
 export function setAuthChangeListener(listener) {
     onAuthChange = listener;
 }
 
-export const api = axios.create({
-    baseURL: backendurl,
-    withCredentials: true,
-});
+export const api = axios.create({ baseURL: backendurl, withCredentials: true, timeout: TIMEOUT });
+
 
 api.interceptors.request.use((config) => {
-    if (accessToken) {
-        config.headers.Authorization = `Bearer ${accessToken}`;
-    }
+    if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
     return config;
 });
 
 let refreshPromise = null;
 
-async function refreshAccessToken() {
+// Resolves to the new token, or null when nobody is signed in on this browser.
+export function refreshAccessToken() {
     if (!refreshPromise) {
-        refreshPromise = axios
-            .post(`${backendurl}/api/auth/refresh`, {}, { withCredentials: true })
+        refreshPromise = api
+            .post('/api/auth/refresh', {})
             .then((res) => {
-                const token = res.data?.data?.accessToken;
+                const token = res.data?.data?.accessToken || null;
                 setAccessToken(token);
                 return token;
             })
@@ -46,28 +52,43 @@ async function refreshAccessToken() {
     return refreshPromise;
 }
 
-api.interceptors.response.use(
-    (response) => response,
-    async (error) => {
-        const originalRequest = error.config;
-        const isAuthEndpoint = originalRequest?.url?.includes('/api/auth/');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const RETRY_DELAYS = [800, 2500];
 
-        if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
-            originalRequest._retry = true;
-            try {
-                const token = await refreshAccessToken();
-                if (token) {
-                    originalRequest.headers.Authorization = `Bearer ${token}`;
-                    return api(originalRequest);
-                }
-            } catch {
-                setAccessToken(null);
-                onAuthChange(null);
-            }
+// The server sleeps when nobody is using it, and its first answer after that
+// can time out. Reading again is harmless, so GET requests quietly try twice
+// more. Anything that changes data is never repeated on its own.
+async function retryReads(error, client) {
+    const config = error.config;
+    const status = error.response?.status;
+    const temporary = !error.response || [502, 503, 504].includes(status);
+    const attempt = config?._attempt || 0;
+    if (!config || config.method !== 'get' || !temporary || attempt >= RETRY_DELAYS.length) return null;
+    config._attempt = attempt + 1;
+    await wait(RETRY_DELAYS[attempt]);
+    return client(config);
+}
+
+api.interceptors.response.use(undefined, async (error) => {
+    const original = error.config;
+    const isAuthEndpoint = original?.url?.includes('/api/auth/');
+
+    if (error.response?.status === 401 && original && !original._retry && !(isAuthEndpoint && !original.url.endsWith('/me'))) {
+        original._retry = true;
+        let token = null;
+        try {
+            token = await refreshAccessToken();
+        } catch {
+            setAccessToken(null);
+            onAuthChange(null);
         }
-
-        return Promise.reject(error);
+        if (token) return api(original);
+        throw error;
     }
-);
 
-export { refreshAccessToken };
+    const again = await retryReads(error, api);
+    if (again) return again;
+    throw error;
+});
+
+export { backendurl };
