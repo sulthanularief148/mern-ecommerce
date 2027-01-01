@@ -1,199 +1,279 @@
-import { createContext, useCallback, useEffect, useState } from "react";
-import { toast } from "react-toastify";
-import { useNavigate } from "react-router-dom";
-import { handleAxiosError } from "../../utils/handleAxiosError";
-import { setAccessToken, setAuthChangeListener, refreshAccessToken, backendurl } from "../lib/apiClient";
-import * as authApi from "../services/authApi";
-import * as productApi from "../services/productApi";
-import * as cartApi from "../services/cartApi";
-import * as wishlistApi from "../services/wishlistApi";
-import * as couponApi from "../services/couponApi";
-import * as settingsApi from "../services/settingsApi";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'react-toastify';
+import { useNavigate } from 'react-router-dom';
+import { handleAxiosError } from '../../utils/handleAxiosError';
+import { setAccessToken, setAuthChangeListener, refreshAccessToken } from '../lib/apiClient';
+import { readGuestBag, writeGuestBag } from '../lib/guestBag';
+import { readCatalog, writeCatalog } from '../lib/catalogCache';
+import { trackEvent } from '../lib/analytics';
+import { CATEGORY_ORDER, STORE } from '../constant/store';
+import { money } from '../constant/checkout';
+import * as authApi from '../services/authApi';
+import * as storefrontApi from '../services/storefrontApi';
+import * as cartApi from '../services/cartApi';
+import * as wishlistApi from '../services/wishlistApi';
+import * as couponApi from '../services/couponApi';
 
-export const ShopContext = createContext()
+export const ShopContext = createContext(null);
 
-const ShopContextProvider = (props) => {
-    const currency = "₹"
-    const [search, setSearch] = useState("")
-    const [showSearch, setShowSearch] = useState(false)
-    const [cartItems, setCartItems] = useState([])
-    const [wishlist, setWishlist] = useState([])
-    const [products, setProducts] = useState([])
-    const [productsLoaded, setProductsLoaded] = useState(false)
-    const [user, setUser] = useState(null)
-    const [authReady, setAuthReady] = useState(false)
-    const [appliedCoupon, setAppliedCoupon] = useState(null) // { code, discountAmount, type, value }
-    const [couponLoading, setCouponLoading] = useState(false)
-    const [deliveryMethod, setDeliveryMethod] = useState("STANDARD")
-    const [storeSettings, setStoreSettings] = useState(null)
-    const navigate = useNavigate()
+// Everything screens share: the catalogue, who is signed in, the bag, saved
+// items and the coupon. Read it with useShop().
+ 
+export const useShop = () => useContext(ShopContext);
 
-    useEffect(() => {
-        settingsApi.fetchPublicSettings().then(setStoreSettings).catch(() => {});
+const guestId = (productId, size) => `guest:${productId}:${size}`;
+
+export default function ShopContextProvider({ children }) {
+    const navigate = useNavigate();
+
+    // ---- Catalogue ----
+    const [catalog, setCatalog] = useState(() => readCatalog() || { products: [], banners: [], collections: [], settings: null });
+    // 'loading' | 'ready' | 'error'. A remembered catalogue counts as ready.
+    const [status, setStatus] = useState(() => (catalog.products.length ? 'ready' : 'loading'));
+    const [loadError, setLoadError] = useState('');
+
+    const loadCatalog = useCallback(async () => {
+        setLoadError('');
+        setStatus((s) => (s === 'error' ? 'loading' : s));
+        try {
+            const data = await storefrontApi.fetchStorefront();
+            setCatalog(data);
+            writeCatalog(data);
+            setStatus('ready');
+        } catch (error) {
+            setLoadError(handleAxiosError(error, "The products didn't load."));
+            // Keep showing what we have; only an empty screen becomes an error.
+            setStatus((s) => (s === 'ready' ? s : 'error'));
+        }
     }, []);
 
-    const token = Boolean(user)
+    useEffect(() => { loadCatalog(); }, [loadCatalog]);
+
+    const { products, banners, collections, settings } = catalog;
+
+    const categories = useMemo(() => {
+        const found = [...new Set(products.map((p) => p.category).filter(Boolean))];
+        const rank = (c) => (CATEGORY_ORDER.includes(c) ? CATEGORY_ORDER.indexOf(c) : CATEGORY_ORDER.length);
+        return found.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    }, [products]);
+
+    const store = useMemo(() => ({
+        name: settings?.storeName || STORE.name,
+        phone: settings?.supportPhone || STORE.phone,
+        email: settings?.supportEmail || STORE.email,
+        address: settings?.address || STORE.address,
+        returnDays: settings?.returnWindowDays || STORE.returnDays,
+    }), [settings]);
+
+    // ---- Account ----
+    const [user, setUser] = useState(null);
+    const [authReady, setAuthReady] = useState(false);
+    const [accountBag, setAccountBag] = useState([]);
+    const [guestBag, setGuestBag] = useState(readGuestBag);
+    const [wishlist, setWishlist] = useState([]);
+    const [appliedCoupon, setAppliedCoupon] = useState(null);
+    const [couponLoading, setCouponLoading] = useState(false);
+    const [deliveryMethod, setDeliveryMethod] = useState('STANDARD');
+
+    const clearSession = useCallback(() => {
+        setUser(null);
+        setAccountBag([]);
+        setWishlist([]);
+        setAppliedCoupon(null);
+    }, []);
 
     const loadCart = useCallback(async () => {
         try {
-            const items = await cartApi.fetchCart();
-            setCartItems(items);
-        } catch (error) {
-            console.error("Error fetching cart:", error);
+            setAccountBag(await cartApi.fetchCart());
+        } catch {
+            // Keep the last known bag on screen; the next change loads it again.
         }
     }, []);
-
-    const getProducts = useCallback(async () => {
-        try {
-            const list = await productApi.fetchProducts();
-            setProducts(list);
-        } catch (error) {
-            toast.error(handleAxiosError(error, "Failed to load products. Please try again later."));
-        } finally {
-            setProductsLoaded(true);
-        }
-    }, []);
-
-    const addToCart = async (productId, size) => {
-        if (!size) {
-            toast.error("Please select the size");
-            return;
-        }
-        if (!user) {
-            navigate('/login');
-            return;
-        }
-        try {
-            await cartApi.addCartItem({ productId, size, quantity: 1 });
-            await loadCart();
-        } catch (error) {
-            toast.error(handleAxiosError(error, "Failed to add item to cart"));
-        }
-    };
-
-    const updateQuantity = async (itemId, quantity) => {
-        try {
-            if (quantity <= 0) {
-                await cartApi.removeCartItem(itemId);
-            } else {
-                await cartApi.updateCartItem(itemId, quantity);
-            }
-            await loadCart();
-        } catch (error) {
-            toast.error(handleAxiosError(error, "Failed to update cart"));
-        }
-    };
-
-    const getCartCount = () => cartItems.reduce((sum, item) => sum + item.quantity, 0);
-
-    const getCartAmount = () => cartItems.reduce((sum, item) => sum + (item.product?.price || 0) * item.quantity, 0);
-
-    const applyCoupon = async (code) => {
-        setCouponLoading(true);
-        try {
-            const result = await couponApi.validateCoupon(code, getCartAmount());
-            setAppliedCoupon(result);
-            toast.success(`Coupon "${result.code}" applied — you saved ${currency}${result.discountAmount}`);
-            return result;
-        } catch (error) {
-            setAppliedCoupon(null);
-            toast.error(handleAxiosError(error, "Invalid coupon code"));
-            throw error;
-        } finally {
-            setCouponLoading(false);
-        }
-    };
-
-    const removeCoupon = () => setAppliedCoupon(null);
 
     const loadWishlist = useCallback(async () => {
         try {
-            const items = await wishlistApi.fetchWishlist();
-            setWishlist(items);
-        } catch (error) {
-            console.error("Error fetching wishlist:", error);
+            setWishlist(await wishlistApi.fetchWishlist());
+        } catch {
+            // Same as above.
         }
     }, []);
 
-    const isWishlisted = (productId) => wishlist.some((item) => item.productId === productId);
-
-    const toggleWishlist = async (productId) => {
-        if (!user) {
-            navigate('/login');
-            return;
-        }
-        try {
-            if (isWishlisted(productId)) {
-                await wishlistApi.removeFromWishlist(productId);
-                toast.success("Removed from wishlist");
-            } else {
-                await wishlistApi.addToWishlist(productId);
-                toast.success("Added to wishlist");
-            }
-            await loadWishlist();
-        } catch (error) {
-            toast.error(handleAxiosError(error, "Failed to update wishlist"));
-        }
-    };
-
-    const logout = async () => {
-        await authApi.logout();
-        setUser(null);
-        setCartItems([]);
-        setWishlist([]);
-        setAppliedCoupon(null);
-        navigate('/login');
-    };
-
+    // On load, swap the long-lived cookie for a fresh login without asking
+    // for the password again.
     useEffect(() => {
-        getProducts();
-    }, [getProducts]);
-
-    // Silent refresh on load: the access token only ever lives in memory, so
-    // a hard refresh loses it — this exchanges the httpOnly refresh cookie
-    // (if any) for a fresh access token without the user re-entering a password.
-    useEffect(() => {
-        setAuthChangeListener((newToken) => {
-            if (!newToken) {
-                setUser(null);
-                setCartItems([]);
-            }
-        });
-
+        setAuthChangeListener((token) => { if (!token) clearSession(); });
         (async () => {
             try {
-                const newToken = await refreshAccessToken();
-                if (newToken) {
-                    const me = await authApi.fetchMe();
-                    setUser(me);
-                }
+                if (await refreshAccessToken()) setUser(await authApi.fetchMe());
             } catch {
                 setAccessToken(null);
             } finally {
                 setAuthReady(true);
             }
         })();
-    }, []);
+    }, [clearSession]);
 
+    // ---- Bag ----
+    useEffect(() => { writeGuestBag(guestBag); }, [guestBag]);
+
+    // Signing in moves the guest bag into the account.
+    const moving = useRef(false);
     useEffect(() => {
-        if (user) {
-            loadCart();
-            loadWishlist();
-        }
+        if (!user) return;
+        (async () => {
+            const waiting = readGuestBag();
+            if (waiting.length && !moving.current) {
+                moving.current = true;
+                setGuestBag([]);
+                for (const item of waiting) {
+                    try {
+                        await cartApi.addCartItem(item);
+                    } catch {
+                        // Sold out or removed since: leave it out.
+                    }
+                }
+                moving.current = false;
+            }
+            await Promise.all([loadCart(), loadWishlist()]);
+        })();
     }, [user, loadCart, loadWishlist]);
 
+    const cartItems = useMemo(() => {
+        if (user) return accountBag;
+        return guestBag
+            .map((item) => ({ ...item, id: guestId(item.productId, item.size), product: products.find((p) => p.id === item.productId) }))
+            .filter((item) => item.product);
+    }, [user, accountBag, guestBag, products]);
+
+    const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+    const cartAmount = cartItems.reduce((sum, item) => sum + Number(item.product?.price || 0) * item.quantity, 0);
+
+    // Resolves to true once the item really is in the bag.
+    const addToCart = async (product, size, quantity = 1) => {
+        const inBag = cartItems.find((i) => i.productId === product.id && i.size === size)?.quantity || 0;
+        if (typeof product.stock === 'number' && inBag + quantity > product.stock) {
+            toast.error(product.stock === 0 ? 'This one is out of stock' : `Only ${product.stock} left${inBag ? `, and ${inBag} already in your bag` : ''}`);
+            return false;
+        }
+        if (!user) {
+            setGuestBag((bag) => {
+                const same = bag.find((i) => i.productId === product.id && i.size === size);
+                return same
+                    ? bag.map((i) => (i === same ? { ...i, quantity: i.quantity + quantity } : i))
+                    : [...bag, { productId: product.id, size, quantity }];
+            });
+        } else {
+            try {
+                await cartApi.addCartItem({ productId: product.id, size, quantity });
+                await loadCart();
+            } catch (error) {
+                toast.error(handleAxiosError(error, "That didn't go into your bag. Please try again."));
+                return false;
+            }
+        }
+        trackEvent('add_to_cart', { item_id: product.id, value: product.price, currency: 'INR' });
+        return true;
+    };
+
+    const updateQuantity = async (item, quantity) => {
+        if (quantity > item.quantity && quantity > (item.product?.stock ?? Infinity)) {
+            toast.error(`Only ${item.product.stock} left in stock`);
+            return;
+        }
+        if (!user) {
+            setGuestBag((bag) => bag
+                .map((i) => (guestId(i.productId, i.size) === item.id ? { ...i, quantity } : i))
+                .filter((i) => i.quantity > 0));
+            return;
+        }
+        // Show the change at once, then let the server confirm it.
+        const before = accountBag;
+        setAccountBag((bag) => bag.map((i) => (i.id === item.id ? { ...i, quantity } : i)).filter((i) => i.quantity > 0));
+        try {
+            if (quantity <= 0) await cartApi.removeCartItem(item.id);
+            else await cartApi.updateCartItem(item.id, quantity);
+        } catch (error) {
+            setAccountBag(before);
+            toast.error(handleAxiosError(error, "Your bag didn't update. Please try again."));
+        }
+    };
+
+    // ---- Coupon ----
+    const applyCoupon = async (code) => {
+        setCouponLoading(true);
+        try {
+            const result = await couponApi.validateCoupon(code, cartAmount);
+            setAppliedCoupon(result);
+            toast.success(`${result.code} applied. You save ${money(result.discountAmount)}`);
+            return true;
+        } catch (error) {
+            setAppliedCoupon(null);
+            toast.error(handleAxiosError(error, "That code didn't work"));
+            return false;
+        } finally {
+            setCouponLoading(false);
+        }
+    };
+    const removeCoupon = useCallback(() => setAppliedCoupon(null), []);
+
+    // A coupon was worked out for the old total, so check it again when the
+    // bag changes. It drops away if the new total no longer qualifies.
+    const couponCode = appliedCoupon?.code;
+    useEffect(() => {
+        if (!couponCode) return undefined;
+        if (!cartAmount) { setAppliedCoupon(null); return undefined; }
+        const timer = setTimeout(() => {
+            couponApi.validateCoupon(couponCode, cartAmount).then(setAppliedCoupon).catch((error) => {
+                if (!error.response) return;
+                setAppliedCoupon(null);
+                toast.info(`${couponCode} no longer applies to this bag`);
+            });
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [couponCode, cartAmount]);
+
+    // ---- Saved items ----
+    const isWishlisted = (productId) => wishlist.some((item) => item.productId === productId);
+
+    const toggleWishlist = async (product) => {
+        if (!user) {
+            toast.info('Sign in to save items');
+            navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+            return;
+        }
+        const saved = isWishlisted(product.id);
+        const before = wishlist;
+        setWishlist((list) => (saved
+            ? list.filter((i) => i.productId !== product.id)
+            : [{ id: `new:${product.id}`, productId: product.id, product }, ...list]));
+        try {
+            if (saved) await wishlistApi.removeFromWishlist(product.id);
+            else await wishlistApi.addToWishlist(product.id);
+        } catch (error) {
+            setWishlist(before);
+            toast.error(handleAxiosError(error, "That didn't save. Please try again."));
+        }
+    };
+
+    const logout = async () => {
+        try {
+            await authApi.logout();
+        } catch {
+            // Even if the server can't be reached, forget the login here.
+        }
+        clearSession();
+        navigate('/');
+    };
+
     const value = {
-        currency, products, productsLoaded, search, setSearch, showSearch, setShowSearch,
-        navigate, cartItems, addToCart, getCartCount, updateQuantity, getCartAmount, backendurl,
-        token, user, setUser, authReady, logout, loadCart,
-        wishlist, loadWishlist, isWishlisted, toggleWishlist,
+        products, banners, collections, settings, categories, store,
+        status, loadError, loadCatalog,
+        user, setUser, authReady, logout,
+        cartItems, cartCount, cartAmount, loadCart, addToCart, updateQuantity,
         appliedCoupon, couponLoading, applyCoupon, removeCoupon,
-        deliveryMethod, setDeliveryMethod, storeSettings,
-    }
-    return (
-        <ShopContext.Provider value={value}>
-            {props.children}
-        </ShopContext.Provider>
-    )
+        deliveryMethod, setDeliveryMethod,
+        wishlist, loadWishlist, isWishlisted, toggleWishlist,
+    };
+
+    return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }
-export default ShopContextProvider;

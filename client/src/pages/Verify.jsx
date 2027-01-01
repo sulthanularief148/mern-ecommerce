@@ -1,44 +1,33 @@
-import React, { useContext, useEffect } from 'react';
-import { ShopContext } from '../context/ShopContext';
-import { useSearchParams } from 'react-router-dom';
-import { handleAxiosError } from '../../utils/handleAxiosError';
-import * as orderApi from '../services/orderApi';
+import { useCallback, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import { useShop } from '../context/ShopContext';
+import { usePageTitle } from '../context/PageTitle';
+import { useLoad } from '../lib/useLoad';
+import { useSignedIn } from '../lib/useSignedIn';
+import { verifyStripe } from '../services/orderApi';
+import { ErrorState, Spinner } from '../components/ui';
 
+// Stripe sends the customer back here after its payment page.
 const Verify = () => {
-    const { user, authReady, navigate, loadCart } = useContext(ShopContext);
-    const [searchParams] = useSearchParams();
-
-    const orderId = searchParams.get("orderId");
+    usePageTitle('Checking payment');
+    const ready = useSignedIn();
+    const navigate = useNavigate();
+    const { loadCart } = useShop();
+    const [params] = useSearchParams();
+    const orderId = params.get('orderId');
+    const check = useCallback(() => verifyStripe({ orderId }), [orderId]);
+    const { data, error, reload } = useLoad(check, ready);
 
     useEffect(() => {
-        if (!authReady) return;
+        if (!data) return;
+        loadCart();
+        if (data.paid) navigate(`/order/success/${orderId}`, { replace: true });
+        else { toast.info('Payment not finished. Your bag is still here.'); navigate('/cart', { replace: true }); }
+    }, [data, orderId, navigate, loadCart]);
 
-        if (!user) {
-            toast.error("Unauthorized. Please login.");
-            navigate('/login');
-            return;
-        }
-
-        (async () => {
-            try {
-                const result = await orderApi.verifyStripe({ orderId });
-                if (result.paid) {
-                    await loadCart();
-                    toast.success("Payment confirmed");
-                    navigate(`/order/success/${orderId}`);
-                } else {
-                    toast.error("Payment was not completed");
-                    navigate('/cart');
-                }
-            } catch (error) {
-                toast.error(handleAxiosError(error, "Payment verification failed. Please try again."));
-                navigate('/cart');
-            }
-        })();
-    }, [authReady, user]);
-
-    return <div className="py-20 text-center text-gray-400">Verifying your payment…</div>;
+    if (error) return <ErrorState message={error} onRetry={reload} />;
+    return <div role="status" className="flex flex-col items-center gap-5 py-28 text-lg text-muted"><Spinner className="h-10 w-10 text-indigo-600" />Checking your payment</div>;
 };
 
 export default Verify;

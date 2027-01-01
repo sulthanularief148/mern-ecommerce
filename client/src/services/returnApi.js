@@ -1,7 +1,8 @@
 import { api } from '../lib/apiClient';
 
-export async function createReturn(orderId, reason) {
-    const res = await api.post('/api/returns', { orderId, reason });
+// type: 'RETURN' or 'EXCHANGE'
+export async function createReturn(orderId, { type, reason }) {
+    const res = await api.post('/api/returns', { orderId, type, reason });
     return res.data.data.returnRequest;
 }
 

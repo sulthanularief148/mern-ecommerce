@@ -1,62 +1,35 @@
-const STEPS = [
-    { key: 'ORDER_PLACED', label: 'Order Placed' },
-    { key: 'PACKING', label: 'Packing' },
-    { key: 'SHIPPED', label: 'Shipped' },
-    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
-    { key: 'DELIVERED', label: 'Delivered' },
-];
+import { ORDER_STATUS } from '../constant/store';
+import { shortDate } from '../lib/dates';
+import Icon from './Icon';
 
-const CheckIcon = () => (
-    <svg viewBox="0 0 20 20" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5">
-        <path d="M4 10l4 4 8-8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-);
+const STEPS = ['ORDER_PLACED', 'PACKING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 
-// A visual pipeline of the order's journey from placement to delivery —
-// used on both the customer order page and the admin order list, so the
-// "what happens after this order ships" question always has a clear answer.
-const OrderTracker = ({ status, compact = false }) => {
-    if (status === 'CANCELLED') {
-        return (
-            <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
-                <span className="w-2 h-2 rounded-full bg-red-500" />
-                This order was cancelled.
-            </div>
-        );
+const TONE = { DELIVERED: 'bg-leaf-50 text-leaf-700', CANCELLED: 'bg-madder-50 text-madder-700' };
+
+export const StatusTag = ({ status }) => <span className={`inline-block whitespace-nowrap rounded px-2.5 py-1 text-sm font-semibold ${TONE[status] || 'bg-indigo-50 text-indigo-600'}`}>{ORDER_STATUS[status] || status}</span>;
+
+const OrderTracker = ({ order }) => {
+    if (order.status === 'CANCELLED') {
+        return <div className="rounded-swatch bg-madder-50 p-4"><p className="font-semibold text-madder-700">This order was cancelled</p>{order.cancelReason && <p className="mt-1">{order.cancelReason}</p>}</div>;
     }
-
-    const currentIndex = Math.max(0, STEPS.findIndex((s) => s.key === status));
-
+    const at = STEPS.indexOf(order.status);
     return (
-        <div className={`flex items-start ${compact ? 'gap-0' : 'gap-0 py-2'}`}>
+        <ol>
             {STEPS.map((step, i) => {
-                const done = i < currentIndex;
-                const active = i === currentIndex;
-                const reached = i <= currentIndex;
+                const done = i < at || order.status === 'DELIVERED';
+                const now = i === at && !done;
                 return (
-                    <div key={step.key} className={`flex flex-col items-center ${i === STEPS.length - 1 ? '' : 'flex-1'}`}>
-                        <div className="flex items-center w-full">
-                            <div
-                                className={`shrink-0 flex items-center justify-center rounded-full border-2 transition-colors duration-250 ${compact ? 'w-5 h-5' : 'w-7 h-7'} ${reached
-                                    ? 'bg-accent-500 border-accent-500 text-white'
-                                    : 'bg-white border-gray-200 text-gray-300'
-                                    } ${active ? 'ring-4 ring-accent-100' : ''}`}
-                            >
-                                {done ? <CheckIcon /> : <span className={`rounded-full bg-current ${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} ${reached ? 'bg-white' : 'bg-gray-300'}`} />}
-                            </div>
-                            {i < STEPS.length - 1 && (
-                                <div className={`flex-1 h-0.5 mx-1 transition-colors duration-250 ${i < currentIndex ? 'bg-accent-500' : 'bg-gray-200'}`} />
-                            )}
-                        </div>
-                        {!compact && (
-                            <p className={`text-[11px] mt-1.5 text-center leading-tight ${active ? 'text-ink font-medium' : reached ? 'text-gray-500' : 'text-gray-300'}`}>
-                                {step.label}
-                            </p>
-                        )}
-                    </div>
+                    <li key={step} aria-current={now ? 'step' : undefined} className="relative flex gap-4 pb-6 last:pb-0">
+                        {i < STEPS.length - 1 && <span className={`absolute left-[13px] top-7 h-[calc(100%-1.75rem)] w-0.5 ${i < at ? 'bg-leaf-600' : 'bg-line'}`} />}
+                        <span className={`relative grid h-7 w-7 shrink-0 place-items-center rounded-full ${done ? 'bg-leaf-600 text-white' : now ? 'bg-indigo-600 text-white ring-4 ring-indigo-100' : 'border-2 border-line bg-white'}`}>{done ? <Icon name="check" className="h-4 w-4" /> : now ? <span className="h-2 w-2 rounded-full bg-white" /> : null}</span>
+                        <span className={`pt-0.5 ${now ? 'font-semibold' : done ? '' : 'text-muted'}`}>{ORDER_STATUS[step]}
+                            {step === 'ORDER_PLACED' && <span className="block text-sm font-normal text-muted">{shortDate(order.createdAt)}</span>}
+                            {step === 'DELIVERED' && order.deliveredAt && <span className="block text-sm font-normal text-muted">{shortDate(order.deliveredAt)}</span>}
+                        </span>
+                    </li>
                 );
             })}
-        </div>
+        </ol>
     );
 };
 
