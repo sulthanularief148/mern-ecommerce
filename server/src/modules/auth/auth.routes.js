@@ -6,13 +6,13 @@ import {
 } from './auth.validation.js';
 import { validateBody } from '../../middlewares/validate.middleware.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
-import { authLimiter } from '../../middlewares/rateLimiters.js';
+import { authLimiter, refreshLimiter } from '../../middlewares/rateLimiters.js';
 
 const router = Router();
 
 router.post('/register', authLimiter, validateBody(registerSchema), authController.register);
 router.post('/login', authLimiter, validateBody(loginSchema), authController.login);
-router.post('/refresh', authLimiter, authController.refresh);
+router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', requireAuth, authController.logout);
 router.get('/me', requireAuth, authController.me);
 router.patch('/me', requireAuth, validateBody(updateProfileSchema), authController.updateProfile);

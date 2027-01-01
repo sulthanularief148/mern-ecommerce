@@ -5,6 +5,11 @@ import { productService } from './product.service.js';
 import { createProductSchema, updateProductSchema } from './product.validation.js';
 import { exportProductsCsv, importProductsCsv } from './product.csv.js';
 
+const CLEARABLE = [
+    'compareAtPrice', 'sku', 'fabric', 'fabricComposition', 'pattern', 'color', 'occasion',
+    'collectionName', 'gsm', 'dimensions', 'careInstructions', 'videoUrl',
+];
+
 export const listProducts = asyncHandler(async (req, res) => {
     const query = req.validatedQuery || {};
     const result = await productService.list(query);
@@ -75,6 +80,12 @@ export const updateProduct = asyncHandler(async (req, res) => {
     const result = updateProductSchema.safeParse({ ...req.body, sizes, sizeChart });
     if (!result.success) {
         throw ApiError.badRequest('Validation failed', result.error.flatten().fieldErrors);
+    }
+
+    // An optional field sent empty means "take it off" (for example ending a
+    // sale), while a field that isn't sent at all stays as it was.
+    for (const field of CLEARABLE) {
+        if (req.body[field] === '') result.data[field] = null;
     }
 
     const product = await productService.update(id, result.data, req.files, existingImages);

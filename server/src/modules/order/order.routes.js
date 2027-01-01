@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as orderController from './order.controller.js';
 import {
     placeOrderSchema, verifyStripeSchema, verifyRazorpaySchema, updateStatusSchema, updateTrackingSchema,
+    cancelOrderSchema,
 } from './order.validation.js';
 import { validateBody } from '../../middlewares/validate.middleware.js';
 import { requireAuth, requireAdmin } from '../../middlewares/auth.middleware.js';
@@ -28,6 +29,7 @@ router.post('/verify/razorpay', paymentLimiter, validateBody(verifyRazorpaySchem
 // Customer
 router.get('/mine', orderController.myOrders);
 router.get('/mine/:id', orderController.getMyOrder);
+router.post('/mine/:id/cancel', validateBody(cancelOrderSchema), orderController.cancelMyOrder);
 router.get('/mine/:id/invoice', orderController.downloadInvoice);
 
 export default router;

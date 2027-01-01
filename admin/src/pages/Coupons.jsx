@@ -1,154 +1,66 @@
-import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
-import { currency } from '../config';
+import { useCallback, useState } from 'react';
+import { useAction, useAdmin, usePageTitle } from '../context';
 import { api } from '../lib/apiClient';
-import { handleAxiosError } from '../utils/handleAxiosError';
+import { shortDate } from '../lib/dates';
+import { money } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import { Loaded, Tag } from '../components/bits';
+import { Button, Chip, Empty, Field, IconButton, Sheet, Switch } from '../components/ui';
 
-const emptyForm = {
-  code: '', type: 'PERCENT', value: '', minOrderAmount: '', maxDiscount: '', usageLimit: '', expiresAt: '',
-};
+const BLANK = { code: '', type: 'PERCENT', value: '', minOrderAmount: '', maxDiscount: '', usageLimit: '', expiresAt: '' };
+const isOver = (c) => (c.expiresAt && new Date(c.expiresAt) < new Date()) || (c.usageLimit && c.timesUsed >= c.usageLimit);
 
 const Coupons = () => {
-  const [coupons, setCoupons] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState(emptyForm);
-  const [submitting, setSubmitting] = useState(false);
+    usePageTitle('Coupons');
+    const { confirm } = useAdmin();
+    const [run, busy] = useAction();
+    const [form, setForm] = useState(null);
+    const state = useLoad(useCallback(async () => (await api.get('/api/coupons/admin/list')).data.data.coupons, []));
+    const bind = (key) => ({ value: form?.[key] ?? '', onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
 
-  const fetchCoupons = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/api/coupons/admin/list');
-      setCoupons(res.data.data.coupons || []);
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to load coupons'));
-    } finally {
-      setLoading(false);
-    }
-  };
+    const save = async (e) => {
+        e.preventDefault();
+        const payload = { code: form.code.trim().toUpperCase(), type: form.type, value: Number(form.value) };
+        for (const k of ['minOrderAmount', 'maxDiscount', 'usageLimit']) if (form[k]) payload[k] = Number(form[k]);
+        // The last day counts in full.
+        if (form.expiresAt) payload.expiresAt = new Date(`${form.expiresAt}T23:59:59`).toISOString();
+        if (await run(() => api.post('/api/coupons/admin', payload), { done: `${payload.code} is ready to use` })) { setForm(null); state.reload(); }
+    };
+    const toggle = async (c, active) => { if (await run(() => api.patch(`/api/coupons/admin/${c.id}`, { active }), { done: active ? 'Coupon is on' : 'Coupon is off', key: c.id })) state.reload(); };
+    const remove = async (c) => { if (await confirm({ title: `Delete ${c.code}?`, text: "Shoppers can't use it any more. To stop it for a while, switch it off.", no: 'Keep it' }) && await run(() => api.delete(`/api/coupons/admin/${c.id}`), { done: 'Coupon deleted' })) state.reload(); };
 
-  useEffect(() => { fetchCoupons(); }, []);
-
-  const onChange = (e) => setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      const payload = {
-        code: form.code,
-        type: form.type,
-        value: Number(form.value),
-        ...(form.minOrderAmount ? { minOrderAmount: Number(form.minOrderAmount) } : {}),
-        ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
-        ...(form.usageLimit ? { usageLimit: Number(form.usageLimit) } : {}),
-        ...(form.expiresAt ? { expiresAt: new Date(form.expiresAt).toISOString() } : {}),
-      };
-      await api.post('/api/coupons/admin', payload);
-      toast.success('Coupon created');
-      setForm(emptyForm);
-      fetchCoupons();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to create coupon'));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const toggleActive = async (coupon) => {
-    try {
-      await api.patch(`/api/coupons/admin/${coupon.id}`, { active: !coupon.active });
-      fetchCoupons();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to update coupon'));
-    }
-  };
-
-  const removeCoupon = async (coupon) => {
-    try {
-      await api.delete(`/api/coupons/admin/${coupon.id}`);
-      toast.success('Coupon removed');
-      fetchCoupons();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to remove coupon'));
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-8">
-      <form onSubmit={onSubmit} className="flex flex-col gap-3 max-w-2xl bg-white border border-gray-100 rounded-2xl shadow-soft p-6">
-        <p className="font-medium text-lg mb-1">Create Coupon</p>
-        <div className="flex flex-wrap gap-3">
-          <input name="code" value={form.code} onChange={onChange} placeholder="CODE20" required
-            className="px-3 py-2.5 border border-gray-200 rounded-xl w-40 uppercase bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250" />
-          <select name="type" value={form.type} onChange={onChange} className="px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250">
-            <option value="PERCENT">Percent %</option>
-            <option value="FLAT">Flat ₹</option>
-          </select>
-          <input name="value" value={form.value} onChange={onChange} type="number" min="0" step="0.01" required
-            placeholder={form.type === 'PERCENT' ? 'e.g. 10' : 'e.g. 150'}
-            className="px-3 py-2.5 border border-gray-200 rounded-xl w-32 bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250" />
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <input name="minOrderAmount" value={form.minOrderAmount} onChange={onChange} type="number" min="0"
-            placeholder="Min order amount" className="px-3 py-2.5 border border-gray-200 rounded-xl w-40 bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250" />
-          <input name="maxDiscount" value={form.maxDiscount} onChange={onChange} type="number" min="0"
-            placeholder="Max discount cap" className="px-3 py-2.5 border border-gray-200 rounded-xl w-40 bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250" />
-          <input name="usageLimit" value={form.usageLimit} onChange={onChange} type="number" min="1"
-            placeholder="Usage limit" className="px-3 py-2.5 border border-gray-200 rounded-xl w-32 bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250" />
-          <input name="expiresAt" value={form.expiresAt} onChange={onChange} type="date"
-            className="px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none transition-colors duration-250" />
-        </div>
-        <button type="submit" disabled={submitting}
-          className="self-start px-8 py-2.5 bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60">
-          {submitting ? 'Creating…' : 'Create Coupon'}
-        </button>
-      </form>
-
-      <div>
-        <p className="font-medium text-lg mb-3">All Coupons</p>
-        {loading ? (
-          <p className="text-gray-400">Loading…</p>
-        ) : coupons.length === 0 ? (
-          <p className="text-gray-400">No coupons yet.</p>
-        ) : (
-          <div className="overflow-x-auto bg-white border border-gray-100 rounded-2xl shadow-soft">
-            <table className="w-full text-sm text-left overflow-hidden">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-4 py-2">Code</th>
-                  <th className="px-4 py-2">Discount</th>
-                  <th className="px-4 py-2">Min Order</th>
-                  <th className="px-4 py-2">Used</th>
-                  <th className="px-4 py-2">Expires</th>
-                  <th className="px-4 py-2">Status</th>
-                  <th className="px-4 py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {coupons.map((c) => (
-                  <tr key={c.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 font-medium">{c.code}</td>
-                    <td className="px-4 py-2">{c.type === 'PERCENT' ? `${c.value}%` : `${currency}${c.value}`}</td>
-                    <td className="px-4 py-2">{c.minOrderAmount > 0 ? `${currency}${c.minOrderAmount}` : '—'}</td>
-                    <td className="px-4 py-2">{c.timesUsed}{c.usageLimit ? ` / ${c.usageLimit}` : ''}</td>
-                    <td className="px-4 py-2">{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : '—'}</td>
-                    <td className="px-4 py-2">
-                      <button onClick={() => toggleActive(c)} className={`text-xs px-2.5 py-1 rounded-full ${c.active ? 'bg-accent-50 text-accent-700' : 'bg-gray-100 text-gray-500'}`}>
-                        {c.active ? 'Active' : 'Inactive'}
-                      </button>
-                    </td>
-                    <td className="px-4 py-2">
-                      <button onClick={() => removeCoupon(c)} className="text-xs text-red-500 hover:underline">Delete</button>
-                    </td>
-                  </tr>
+    return (
+        <>
+            <Button className="mb-4 w-full md:w-auto" onClick={() => setForm(BLANK)}>New coupon</Button>
+            <Loaded state={state}>
+                {(coupons) => (coupons.length === 0 ? <Empty icon="ticket" title="No coupons yet">Make a code like WELCOME10 and share it with your customers.</Empty> : (
+                    <ul className="grid gap-4 md:grid-cols-2">
+                        {coupons.map((c) => (
+                            <li key={c.id} className="rounded-lg border border-line bg-white p-4">
+                                <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><p className="truncate text-xl font-bold">{c.code}</p><p>{c.type === 'PERCENT' ? `${c.value}% off` : `${money(c.value)} off`}{c.maxDiscount ? `, up to ${money(c.maxDiscount)}` : ''}{c.minOrderAmount > 0 ? ` on orders over ${money(c.minOrderAmount)}` : ''}</p></div><IconButton icon="trash" label={`Delete ${c.code}`} onClick={() => remove(c)} className="-mr-2 -mt-2 !text-muted" /></div>
+                                <p className="price mt-1 text-[15px] text-muted">Used {c.timesUsed}{c.usageLimit ? ` of ${c.usageLimit}` : ''} times{c.expiresAt ? `, ends ${shortDate(c.expiresAt)}` : ''}</p>
+                                <div className="mt-2 border-t border-line pt-1">{isOver(c) ? <p className="py-2"><Tag tone="off">Finished</Tag></p> : <Switch checked={c.active} onChange={(v) => toggle(c, v)} label={c.active ? 'On' : 'Off'} disabled={busy === c.id} />}</div>
+                            </li>
+                        ))}
+                    </ul>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+            </Loaded>
+            <Sheet open={Boolean(form)} onClose={() => setForm(null)} title="New coupon">
+                <form onSubmit={save} className="space-y-4">
+                    <Field label="Code" required minLength={3} maxLength={40} autoCapitalize="characters" placeholder="WELCOME10" {...bind('code')} />
+                    <div className="flex gap-2"><Chip active={form?.type === 'PERCENT'} onClick={() => setForm({ ...form, type: 'PERCENT' })}>Percent off</Chip><Chip active={form?.type === 'FLAT'} onClick={() => setForm({ ...form, type: 'FLAT' })}>Rupees off</Chip></div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Field label={form?.type === 'FLAT' ? 'Rupees off' : 'Percent off'} type="number" required min="1" max={form?.type === 'PERCENT' ? 100 : undefined} {...bind('value')} />
+                        <Field label="Smallest order (₹)" type="number" min="0" {...bind('minOrderAmount')} />
+                        {form?.type === 'PERCENT' && <Field label="Most off (₹)" type="number" min="1" {...bind('maxDiscount')} />}
+                        <Field label="How many uses" type="number" min="1" {...bind('usageLimit')} />
+                    </div>
+                    <Field label="Last day" type="date" min={new Date().toISOString().slice(0, 10)} {...bind('expiresAt')} hint="Leave empty boxes for no limit" />
+                    <Button type="submit" busy={busy === 'busy'} className="w-full">Create coupon</Button>
+                </form>
+            </Sheet>
+        </>
+    );
 };
 
 export default Coupons;

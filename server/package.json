@@ -14,7 +14,8 @@
     "prisma:seed": "node prisma/seed.js",
     "prisma:studio": "prisma studio",
     "seed:demo-products": "node prisma/demo-products.mjs",
-    "test": "jest"
+    "test": "jest",
+    "vercel-build": "prisma generate && prisma migrate deploy && node prisma/seed.js"
   },
   "author": "Sulthanul Arief M",
   "license": "ISC",

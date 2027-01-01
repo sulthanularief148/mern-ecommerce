@@ -1,95 +1,55 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { SectionWrapper } from "../hoc";
-import { Title } from "../components";
+import { Link } from 'react-router-dom';
+import { useShop } from '../context/ShopContext';
+import { usePageTitle } from '../context/PageTitle';
+import { deliveryMethodsFor, FREE_SHIPPING_THRESHOLD, money } from '../constant/checkout';
+import Icon from '../components/Icon';
+import { Button } from '../components/ui';
 
-const FAQ_GROUPS = [
-  {
-    category: "Shipping",
-    items: [
-      { q: "How long does delivery take?", a: "Standard delivery arrives in 4–6 business days (₹49, free over ₹999). Express delivery arrives in 1–2 business days (₹149)." },
-      { q: "Do you ship all over India?", a: "Yes, we currently deliver across India. Remote pin codes may take slightly longer." },
-      { q: "Can I track my order?", a: "Yes — open My Orders to see a live status tracker for every order, from Order Placed through to Delivered." },
-    ],
-  },
-  {
-    category: "Returns",
-    items: [
-      { q: "What's your return window?", a: "7 days from delivery, as long as the item is unused, unwashed, and has its original tags." },
-      { q: "How do I start a return?", a: "Go to My Orders, select the item, and choose \"Request Return.\" See our Return & Refund Policy for full details." },
-      { q: "When will I get my refund?", a: "Within 5–7 business days of us receiving and inspecting the returned item." },
-    ],
-  },
-  {
-    category: "Sizes",
-    items: [
-      { q: "How do I pick the right size?", a: "Most product pages include a Size Chart link next to the size selector with detailed measurements for each size." },
-      { q: "What if it doesn't fit?", a: "You can exchange it for a different size within 7 days of delivery — select \"Exchange\" instead of \"Return\" on the order." },
-    ],
-  },
-  {
-    category: "Fabric",
-    items: [
-      { q: "Where can I see fabric details?", a: "Every product page has a \"Fabric & Care\" tab listing the fabric, composition, GSM (weight), and care instructions." },
-      { q: "How should I wash my order?", a: "Care instructions vary by fabric and are listed on each product's Fabric & Care tab — always check before the first wash." },
-    ],
-  },
-  {
-    category: "Payments",
-    items: [
-      { q: "What payment methods do you accept?", a: "Credit/debit cards and popular wallets via Stripe or Razorpay, plus Cash on Delivery on eligible orders." },
-      { q: "Is it safe to pay on this site?", a: "Yes — card details are handled entirely by Stripe/Razorpay, both PCI-DSS compliant. We never see or store your card number." },
-    ],
-  },
-  {
-    category: "COD",
-    items: [
-      { q: "Is Cash on Delivery available?", a: "Yes, COD is available at checkout for most pin codes and order values." },
-      { q: "Can I cancel a COD order?", a: "Yes, free of charge any time before it ships — no refund is needed since no payment was collected yet." },
-    ],
-  },
-  {
-    category: "Orders",
-    items: [
-      { q: "Can I change my order after placing it?", a: "Contact us right away — we can usually adjust an order before it enters packing, but not once it has shipped." },
-      { q: "I placed an order but didn't get a confirmation — what now?", a: "Check My Orders while logged in first; if it's not there, email support@webfarmswear.com with your details and we'll help." },
-    ],
-  },
-];
-
-const FAQItem = ({ q, a }) => {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="border-b border-gray-100 last:border-0">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-4 py-4 text-left"
-      >
-        <span className="text-sm font-medium text-ink">{q}</span>
-        <span className={`text-accent-600 text-lg shrink-0 transition-transform duration-250 ${open ? "rotate-45" : ""}`}>+</span>
-      </button>
-      {open && <p className="text-sm text-gray-500 pb-4 leading-relaxed">{a}</p>}
-    </div>
-  );
+const FAQ = () => {
+    usePageTitle('Help and FAQ');
+    const { settings, store } = useShop();
+    const methods = deliveryMethodsFor(settings);
+    const pay = settings?.paymentMethods || { cod: true };
+    const ways = [pay.cod && 'cash on delivery', pay.razorpay && 'UPI, cards and net banking through Razorpay', pay.stripe && 'cards through Stripe'].filter(Boolean);
+    const groups = [
+        ['Delivery', [
+            ['How long does delivery take?', `Standard delivery takes 4 to 6 working days and costs ${money(methods.STANDARD.fee)}. It is free on orders over ${money(settings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD)}. Express takes 1 to 2 working days and costs ${money(methods.EXPRESS.fee)}.`],
+            ['Do you deliver all over India?', 'Yes. Remote PIN codes can take a little longer.'],
+            ['Where is my order?', 'Open My orders in your account. Each order shows where it is now.'],
+        ]],
+        ['Orders', [
+            ['Can I cancel my order?', 'Yes, until it ships. Open the order and choose Cancel order. If you already paid online, contact us and we will cancel it and refund you.'],
+            ['Can I change my order?', 'Contact us quickly. We can often change it before it is packed.'],
+            ['I can\'t find my order', `Check that you are signed in with the same email. If it still isn't there, write to ${store.email}.`],
+        ]],
+        ['Returns and sizes', [
+            ['How long do I have to return something?', `${store.returnDays} days from delivery, as long as it is unworn, unwashed and has its tags.`],
+            ['How do I return or exchange?', 'Open the order in My orders and choose Return or exchange.'],
+            ['When do I get my money back?', 'Within 5 to 7 working days after we receive and check the item.'],
+            ['How do I pick the right size?', 'Look for Size chart next to the sizes on the product page. If you are not sure, ask a question there.'],
+        ]],
+        ['Payment', [
+            ['How can I pay?', ways.length ? `You can pay by ${ways.join(', ')}.` : `Please call ${store.phone}.`],
+            ['Is it safe to pay online?', 'Yes. Your card details go straight to the payment company. We never see them.'],
+        ]],
+    ];
+    return (
+        <div className="page max-w-3xl pt-3 md:pt-10">
+            <h2 className="display mb-6 hidden text-4xl md:block">Help and FAQ</h2>
+            {groups.map(([title, items]) => (
+                <section key={title} className="mb-8">
+                    <h3 className="mb-1 text-xl font-semibold">{title}</h3>
+                    {items.map(([q, a]) => (
+                        <details key={q} className="group border-b border-line">
+                            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-2 font-medium [&::-webkit-details-marker]:hidden">{q}<Icon name="down" className="h-4 w-4 text-muted transition-transform group-open:rotate-180" /></summary>
+                            <p className="pb-4">{a}</p>
+                        </details>
+                    ))}
+                </section>
+            ))}
+            <div className="rounded-swatch bg-indigo-50 p-6"><p className="text-lg font-semibold">Still need help?</p><p className="mt-1">Call {store.phone} or <Link to="/contact" className="font-semibold text-indigo-600 underline">send a message</Link>.</p><Button to="/orders" className="mt-4">See my orders</Button></div>
+        </div>
+    );
 };
 
-const FAQ = () => (
-  <div className="border-t pt-14 pb-20 max-w-3xl mx-auto">
-    <Title text1="FREQUENTLY ASKED" text2="QUESTIONS" />
-    <p className="text-sm text-gray-500 mt-2 mb-8">
-      Can't find what you're looking for? <Link to="/contact" className="text-accent-600 hover:underline">Contact us</Link> and we'll help.
-    </p>
-
-    <div className="flex flex-col gap-8 mt-4">
-      {FAQ_GROUPS.map((group) => (
-        <div key={group.category} className="bg-white border border-gray-100 rounded-2xl shadow-soft px-6">
-          <p className="text-xs font-semibold tracking-wide text-accent-600 pt-5 pb-1">{group.category.toUpperCase()}</p>
-          {group.items.map((item, i) => <FAQItem key={i} {...item} />)}
-        </div>
-      ))}
-    </div>
-  </div>
-);
-
-export default SectionWrapper(FAQ, "faq");
+export default FAQ;

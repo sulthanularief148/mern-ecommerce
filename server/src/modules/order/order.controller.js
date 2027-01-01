@@ -41,6 +41,11 @@ export const getMyOrder = asyncHandler(async (req, res) => {
     sendResponse(res, 200, { order }, 'Order fetched');
 });
 
+export const cancelMyOrder = asyncHandler(async (req, res) => {
+    const order = await orderService.cancelMine(req.user.id, req.params.id, req.body.reason);
+    sendResponse(res, 200, { order }, 'Order cancelled');
+});
+
 export const allOrders = asyncHandler(async (req, res) => {
     const orders = await orderService.listAll();
     sendResponse(res, 200, { orders }, 'Orders fetched');

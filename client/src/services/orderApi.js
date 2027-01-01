@@ -1,18 +1,19 @@
 import { api } from '../lib/apiClient';
 import { downloadBlob } from '../lib/downloadBlob';
 
-export async function placeOrderCOD(address, { couponCode, deliveryMethod } = {}) {
-    const res = await api.post('/api/orders/place/cod', { address, paymentMethod: 'COD', couponCode, deliveryMethod });
+// options: { couponCode, deliveryMethod, redeemPoints }
+export async function placeOrderCOD(address, options = {}) {
+    const res = await api.post('/api/orders/place/cod', { address, paymentMethod: 'COD', ...options });
     return res.data.data.order;
 }
 
-export async function placeOrderStripe(address, { couponCode, deliveryMethod } = {}) {
-    const res = await api.post('/api/orders/place/stripe', { address, paymentMethod: 'STRIPE', couponCode, deliveryMethod });
+export async function placeOrderStripe(address, options = {}) {
+    const res = await api.post('/api/orders/place/stripe', { address, paymentMethod: 'STRIPE', ...options });
     return res.data.data;
 }
 
-export async function placeOrderRazorpay(address, { couponCode, deliveryMethod } = {}) {
-    const res = await api.post('/api/orders/place/razorpay', { address, paymentMethod: 'RAZORPAY', couponCode, deliveryMethod });
+export async function placeOrderRazorpay(address, options = {}) {
+    const res = await api.post('/api/orders/place/razorpay', { address, paymentMethod: 'RAZORPAY', ...options });
     return res.data.data;
 }
 
@@ -33,6 +34,11 @@ export async function fetchMyOrders() {
 
 export async function fetchMyOrder(id) {
     const res = await api.get(`/api/orders/mine/${id}`);
+    return res.data.data.order;
+}
+
+export async function cancelOrder(id, reason) {
+    const res = await api.post(`/api/orders/mine/${id}/cancel`, { reason });
     return res.data.data.order;
 }
 

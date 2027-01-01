@@ -6,8 +6,17 @@ const required = [
     'DATABASE_URL', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET',
     'ADMIN_EMAIL', 'ADMIN_PASSWORD',
     'CLOUDINARY_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_SECRET_KEY',
-    'REDIS_URL'
 ];
+
+// REDIS_URL is optional. Without it, refresh and password-reset tokens are
+// kept in the MySQL `kv_entries` table, the product cache is skipped, and rate
+// limits are counted per server instance. See src/config/redis.js.
+
+// Vercel's Upstash and KV integrations name the Redis address KV_URL or
+// REDIS_URL depending on the setup; accept either.
+if (!process.env.REDIS_URL && process.env.KV_URL) {
+    process.env.REDIS_URL = process.env.KV_URL;
+}
 
 const missing = required.filter((key) => !process.env[key]);
 

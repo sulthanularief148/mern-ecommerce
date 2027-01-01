@@ -1,380 +1,213 @@
-import { useContext, useEffect, useState } from "react";
-import { assets } from "../assets";
-import { CartTotal, Title, InputField } from "../components";
-import { ShopContext } from "../context/ShopContext";
-import { handleAxiosError } from "../../utils/handleAxiosError";
-import * as orderApi from "../services/orderApi";
-import * as loyaltyApi from "../services/loyaltyApi";
-import { deliveryMethodsFor, estimatedDeliveryDate } from "../constant/checkout";
-import { toast } from "react-toastify";
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { useShop } from '../context/ShopContext';
+import { usePageTitle } from '../context/PageTitle';
+import { deliveryMethodsFor, estimatedDeliveryDate, estimateTotals, money } from '../constant/checkout';
+import { useSignedIn } from '../lib/useSignedIn';
+import { payWithRazorpay } from '../lib/razorpay';
+import { trackEvent } from '../lib/analytics';
+import { handleAxiosError } from '../../utils/handleAxiosError';
+import { createAddress, fetchAddresses } from '../services/addressApi';
+import { fetchLoyaltySummary } from '../services/loyaltyApi';
+import * as orderApi from '../services/orderApi';
+import AddressForm from '../components/AddressForm';
+import AddressText from '../components/AddressText';
+import CouponBox from '../components/CouponBox';
+import Icon from '../components/Icon';
+import Totals from '../components/Totals';
+import { ProductPhoto } from '../components/ProductCard';
+import { RowsSkeleton } from '../components/Skeletons';
+import { Button, Empty, ErrorState, Sheet } from '../components/ui';
 
-const countryCodes = [
-    { code: "+1", country: "USA" },
-    { code: "+91", country: "India" },
-    { code: "+44", country: "UK" },
-];
+const PAYMENTS = {
+    COD: { title: 'Cash on delivery', note: 'Pay when it reaches you', icon: 'cash' },
+    RAZORPAY: { title: 'UPI, card or net banking', note: 'Paid safely through Razorpay', icon: 'card' },
+    STRIPE: { title: 'Credit or debit card', note: 'Paid safely through Stripe', icon: 'card' },
+};
 
-const STEPS = [
-    { key: "customer", label: "Customer Info" },
-    { key: "shipping", label: "Shipping" },
-    { key: "delivery", label: "Delivery" },
-    { key: "payment", label: "Payment" },
-    { key: "summary", label: "Review & Place" },
-];
+const Part = ({ title, action, children }) => (
+    <section className="border-b border-line py-6 first:pt-0 last:border-0">
+        <div className="mb-3 flex items-center justify-between gap-4"><h2 className="text-xl font-semibold">{title}</h2>{action}</div>
+        {children}
+    </section>
+);
 
-const CUSTOMER_FIELDS = ["firstName", "lastName", "email", "phone"];
-const SHIPPING_FIELDS = ["street", "city", "state", "zipcode", "country"];
+const Option = ({ name, checked, onChange, children }) => (
+    <label className={`flex cursor-pointer items-center gap-3.5 rounded-lg border p-4 transition-colors ${checked ? 'border-indigo-600 bg-indigo-50' : 'border-line hover:border-indigo-400'}`}>
+        <input type="radio" name={name} checked={checked} onChange={onChange} className="h-5 w-5 shrink-0 accent-indigo-600" />
+        {children}
+    </label>
+);
 
 const Checkout = () => {
-    const [stepIndex, setStepIndex] = useState(0);
-    const [method, setMethod] = useState("cod");
-    const [submitting, setSubmitting] = useState(false);
-    const {
-        navigate, cartItems, loadCart, currency,
-        appliedCoupon, removeCoupon, deliveryMethod, setDeliveryMethod, storeSettings,
-    } = useContext(ShopContext);
-    const deliveryMethods = deliveryMethodsFor(storeSettings);
+    usePageTitle('Checkout');
+    const ready = useSignedIn();
+    const navigate = useNavigate();
+    const { user, cartItems, bagReady, cartAmount, loadCart, loadCatalog, settings, appliedCoupon, removeCoupon, deliveryMethod, setDeliveryMethod, store } = useShop();
 
-    const [formData, setFormData] = useState({
-        firstName: "", lastName: "", email: "", phone: "", countryCode: "+91",
-        street: "", zipcode: "", city: "", state: "", country: "",
-    });
-    const [validationErrors, setValidationErrors] = useState({});
-    const [loyaltyBalance, setLoyaltyBalance] = useState(0);
-    const [redeemPointsInput, setRedeemPointsInput] = useState("");
-    const [appliedPoints, setAppliedPoints] = useState(0);
-    const [appliedDiscount, setAppliedDiscount] = useState(0);
-    const [applyingPoints, setApplyingPoints] = useState(false);
+    const [addresses, setAddresses] = useState(null);
+    const [addressError, setAddressError] = useState('');
+    const [addressId, setAddressId] = useState('');
+    const [sheet, setSheet] = useState('');
+    const [points, setPoints] = useState({ balance: 0, value: 0 });
+    const [spendPoints, setSpendPoints] = useState(false);
+    const [payment, setPayment] = useState('');
+    const [placing, setPlacing] = useState(false);
+    const [placed, setPlaced] = useState(false);
 
+    const loadAddresses = () => {
+        setAddressError('');
+        fetchAddresses().then((list) => {
+            setAddresses(list);
+            setAddressId((id) => id || (list.find((a) => a.isDefault) || list[0])?.id || '');
+        }).catch((error) => setAddressError(handleAxiosError(error, 'Please try again.')));
+    };
     useEffect(() => {
-        loyaltyApi.fetchLoyaltySummary().then((d) => setLoyaltyBalance(d.balance)).catch(() => {});
-    }, []);
+        if (!ready) return;
+        loadAddresses();
+        loadCart();
+        fetchLoyaltySummary().then((d) => setPoints({ balance: d.balance, value: d.pointValueInCurrency })).catch(() => {});
+    }, [ready, loadCart]);
 
-    const applyPoints = async () => {
-        const points = Number(redeemPointsInput);
-        if (!points || points <= 0) {
-            toast.error("Enter a number of points to redeem");
-            return;
-        }
-        setApplyingPoints(true);
+    const methods = deliveryMethodsFor(settings);
+    const on = settings?.paymentMethods || { cod: true };
+    const payments = [on.razorpay && 'RAZORPAY', on.stripe && 'STRIPE', on.cod && 'COD'].filter(Boolean);
+    const chosen = payments.includes(payment) ? payment : payments[0];
+
+    const base = { subtotal: cartAmount, discountAmount: appliedCoupon?.discountAmount || 0, deliveryMethod, storeSettings: settings };
+    const before = estimateTotals(base).total;
+    // Spend only as many points as the order needs.
+    const spend = spendPoints && points.value > 0 ? Math.min(points.balance, Math.ceil(before / points.value)) : 0;
+    const totals = estimateTotals({ ...base, pointsDiscount: Math.round(spend * points.value * 100) / 100 });
+    const address = addresses?.find((a) => a.id === addressId);
+
+    if (!ready || !bagReady || (!addresses && !addressError)) return <div className="page pt-6"><RowsSkeleton /></div>;
+    if (addressError) return <ErrorState message={addressError} onRetry={loadAddresses} />;
+    if (!cartItems.length && !placed) return <Empty icon="bag" title="Your bag is empty" action={<Button to="/shop">Start shopping</Button>}>Add something first, then come back to check out.</Empty>;
+
+    const saveAddress = async (form) => {
         try {
-            const quote = await loyaltyApi.quoteRedemption(points);
-            setAppliedPoints(quote.points);
-            setAppliedDiscount(quote.discount);
-            toast.success(`Applied ${quote.points} points (-${currency}${quote.discount})`);
+            const saved = await createAddress(form);
+            setAddresses((list) => [...list.map((a) => (saved.isDefault ? { ...a, isDefault: false } : a)), saved]);
+            setAddressId(saved.id);
+            setSheet('');
         } catch (error) {
-            toast.error(handleAxiosError(error, "Failed to apply points"));
-        } finally {
-            setApplyingPoints(false);
+            toast.error(handleAxiosError(error, "The address didn't save. Please try again."));
         }
     };
 
-    const removeAppliedPoints = () => {
-        setAppliedPoints(0);
-        setAppliedDiscount(0);
-        setRedeemPointsInput("");
+    const finish = async (id) => {
+        setPlaced(true);
+        trackEvent('purchase', { transaction_id: id, value: totals.total, currency: 'INR' });
+        removeCoupon();
+        navigate(`/order/success/${id}`, { replace: true });
+        loadCart();
+        loadCatalog();
     };
 
-    const validateField = (name, value) => {
-        switch (name) {
-            case "email":
-                return /\S+@\S+\.\S+/.test(value) ? "" : "Invalid email format.";
-            case "zipcode":
-                return /^\d{5,6}$/.test(value) ? "" : "Invalid Zip Code.";
-            default:
-                return value.trim() ? "" : "This field is required.";
-        }
-    };
-
-    const onChangeHandler = (e) => {
-        const { name, value } = e.target;
-        setFormData((prev) => ({ ...prev, [name]: value }));
-    };
-
-    const validateFields = (fields) => {
-        const errors = {};
-        let isValid = true;
-        fields.forEach((name) => {
-            const error = validateField(name, formData[name]);
-            if (error) isValid = false;
-            errors[name] = error;
-        });
-        setValidationErrors((prev) => ({ ...prev, ...errors }));
-        return isValid;
-    };
-
-    const goNext = () => {
-        if (stepIndex === 0 && !validateFields(CUSTOMER_FIELDS)) {
-            toast.error("Please fill out your details correctly.");
-            return;
-        }
-        if (stepIndex === 1 && !validateFields(SHIPPING_FIELDS)) {
-            toast.error("Please fill out your shipping address correctly.");
-            return;
-        }
-        setStepIndex((i) => Math.min(i + 1, STEPS.length - 1));
-    };
-
-    const goBack = () => setStepIndex((i) => Math.max(i - 1, 0));
-
-    const onPlaceOrder = async () => {
-        if (cartItems.length === 0) {
-            toast.error("Your cart is empty.");
-            return;
-        }
-        const address = { ...formData, phone: `${formData.countryCode}${formData.phone}` };
-        const orderOptions = { couponCode: appliedCoupon?.code, deliveryMethod, redeemPoints: appliedPoints || undefined };
-        setSubmitting(true);
-
+    const place = async () => {
+        if (!address) { setSheet('new'); return; }
+        const { firstName, lastName, phone, street, city, state, zipcode, country } = address;
+        const to = { firstName, lastName, phone, street, city, state, zipcode, country, email: user.email };
+        const options = { couponCode: appliedCoupon?.code, deliveryMethod, redeemPoints: spend || undefined };
+        setPlacing(true);
         try {
-            switch (method) {
-                case "cod": {
-                    const order = await orderApi.placeOrderCOD(address, orderOptions);
-                    toast.success("Order placed successfully");
-                    await loadCart();
-                    removeCoupon();
-                    navigate(`/order/success/${order.id}`);
-                    break;
+            if (chosen === 'COD') {
+                const order = await orderApi.placeOrderCOD(to, options);
+                await finish(order.id);
+            } else if (chosen === 'STRIPE') {
+                const { sessionUrl } = await orderApi.placeOrderStripe(to, options);
+                window.location.href = sessionUrl;
+                return;
+            } else {
+                const { order, orderId } = await orderApi.placeOrderRazorpay(to, options);
+                const receipt = await payWithRazorpay({ key: settings?.razorpayKeyId || import.meta.env.VITE_RAZORPAY_API_KEY, order, user, name: store.name }).catch((error) => { toast.error(error.message); return null; });
+                if (!receipt) {
+                    // Put the items back on the shelf; the bag is still full.
+                    await orderApi.cancelOrder(orderId, 'Payment was not completed').catch(() => {});
+                    toast.info('Payment not finished. Your bag is still here.');
+                } else {
+                    await orderApi.verifyRazorpay(receipt);
+                    await finish(orderId);
                 }
-                case "stripe": {
-                    const { sessionUrl } = await orderApi.placeOrderStripe(address, orderOptions);
-                    window.location.href = sessionUrl;
-                    break;
-                }
-                case "razorpay": {
-                    const { order, orderId } = await orderApi.placeOrderRazorpay(address, orderOptions);
-                    const options = {
-                        key: import.meta.env.VITE_RAZORPAY_API_KEY,
-                        amount: order.amount,
-                        currency: order.currency,
-                        name: "Webfarm's Wear",
-                        description: "Order Payment",
-                        order_id: order.id,
-                        handler: async (res) => {
-                            try {
-                                await orderApi.verifyRazorpay(res);
-                                toast.success("Payment successful");
-                                await loadCart();
-                                removeCoupon();
-                                navigate(`/order/success/${orderId}`);
-                            } catch (err) {
-                                toast.error(handleAxiosError(err, "Payment verification failed"));
-                            }
-                        },
-                    };
-                    const rzp = new window.Razorpay(options);
-                    rzp.open();
-                    break;
-                }
-                default:
-                    break;
             }
         } catch (error) {
-            toast.error(handleAxiosError(error, "Failed to place order"));
-        } finally {
-            setSubmitting(false);
+            toast.error(handleAxiosError(error, "Your order didn't go through. Please try again."));
+            loadCart();
+            loadCatalog();
         }
+        setPlacing(false);
     };
 
-    const currentStep = STEPS[stepIndex].key;
+    const placeButton = (className) => <Button onClick={place} busy={placing} disabled={!chosen} className={className}>{chosen === 'COD' ? 'Place order' : `Pay ${money(totals.total)}`}</Button>;
 
     return (
-        <div className="pt-5 sm:pt-14 min-h-[80vh] border-t">
-            {/* Step indicator */}
-            <div className="flex items-center justify-between max-w-2xl mx-auto mb-10 px-2">
-                {STEPS.map((step, idx) => (
-                    <div key={step.key} className="flex items-center flex-1 last:flex-none">
-                        <div className="flex flex-col items-center gap-1.5">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-medium border-2 transition-colors duration-250 ${
-                                idx < stepIndex ? "bg-accent-600 border-accent-600 text-white"
-                                : idx === stepIndex ? "border-accent-600 text-accent-600 ring-4 ring-accent-100"
-                                : "border-gray-200 text-gray-300"
-                            }`}>
-                                {idx < stepIndex ? "✓" : idx + 1}
-                            </div>
-                            <span className={`text-[11px] hidden sm:block ${idx <= stepIndex ? "text-ink" : "text-gray-300"}`}>{step.label}</span>
+        <div className="page pt-5 md:pt-10">
+            <h2 className="display mb-8 hidden text-4xl md:block">Checkout</h2>
+            <div className="lg:grid lg:grid-cols-[1fr_400px] lg:gap-16">
+                <div>
+                    <Part title="Deliver to" action={address && <button type="button" onClick={() => setSheet('pick')} className="py-1 font-semibold text-indigo-600">Change</button>}>
+                        {address ? <div className="rounded-swatch bg-cloth p-4"><p className="mb-1 text-sm font-medium text-indigo-600">{address.label}</p><AddressText address={address} /></div>
+                            : <AddressForm name={user.name} onSave={saveAddress} saveText="Use this address" showDefault={false} />}
+                    </Part>
+                    <Part title="Delivery">
+                        <div className="space-y-3">
+                            {Object.entries(methods).map(([key, m]) => {
+                                const fee = estimateTotals({ ...base, deliveryMethod: key }).shippingFee;
+                                return (
+                                    <Option key={key} name="delivery" checked={deliveryMethod === key} onChange={() => setDeliveryMethod(key)}>
+                                        <span className="flex-1"><span className="block font-semibold">{m.label}</span><span className="text-[15px] text-muted">{estimatedDeliveryDate(key)}</span></span>
+                                        <span className={`price font-semibold ${fee === 0 ? 'text-leaf-700' : ''}`}>{fee === 0 ? 'Free' : money(fee)}</span>
+                                    </Option>
+                                );
+                            })}
                         </div>
-                        {idx < STEPS.length - 1 && (
-                            <div className={`flex-1 h-0.5 mx-1 ${idx < stepIndex ? "bg-accent-600" : "bg-gray-200"}`} />
-                        )}
-                    </div>
-                ))}
-            </div>
-
-            <div className="flex flex-col sm:flex-row justify-between gap-8">
-                <div className="flex flex-col gap-4 w-full sm:max-w-[480px]">
-                    {currentStep === "customer" && (
-                        <>
-                            <Title text1="CUSTOMER" text2="INFORMATION" />
-                            <div className="flex gap-3">
-                                <InputField placeholder="First Name" name="firstName" value={formData.firstName} onChange={onChangeHandler} error={validationErrors.firstName} />
-                                <InputField placeholder="Last Name" name="lastName" value={formData.lastName} onChange={onChangeHandler} error={validationErrors.lastName} />
-                            </div>
-                            <InputField placeholder="Email" name="email" type="email" value={formData.email} onChange={onChangeHandler} error={validationErrors.email} />
-                            <div className="flex gap-3">
-                                <select
-                                    value={formData.countryCode}
-                                    onChange={(e) => setFormData({ ...formData, countryCode: e.target.value })}
-                                    className="border border-gray-200 rounded-xl py-1.5 px-3.5 w-24 bg-gray-50 focus:border-accent-500 outline-none"
-                                >
-                                    {countryCodes.map((c) => (
-                                        <option key={c.code} value={c.code}>{c.code} ({c.country})</option>
-                                    ))}
-                                </select>
-                                <InputField placeholder="Phone Number" name="phone" type="tel" value={formData.phone} onChange={onChangeHandler} error={validationErrors.phone} />
-                            </div>
-                        </>
-                    )}
-
-                    {currentStep === "shipping" && (
-                        <>
-                            <Title text1="SHIPPING" text2="ADDRESS" />
-                            <InputField placeholder="Street Address" name="street" value={formData.street} onChange={onChangeHandler} error={validationErrors.street} />
-                            <div className="flex gap-3">
-                                <InputField placeholder="City" name="city" value={formData.city} onChange={onChangeHandler} error={validationErrors.city} />
-                                <InputField placeholder="State" name="state" value={formData.state} onChange={onChangeHandler} error={validationErrors.state} />
-                            </div>
-                            <div className="flex gap-3">
-                                <InputField placeholder="Zip Code" name="zipcode" value={formData.zipcode} onChange={onChangeHandler} error={validationErrors.zipcode} />
-                                <InputField placeholder="Country" name="country" value={formData.country} onChange={onChangeHandler} error={validationErrors.country} />
-                            </div>
-                        </>
-                    )}
-
-                    {currentStep === "delivery" && (
-                        <>
-                            <Title text1="DELIVERY" text2="METHOD" />
-                            <div className="flex flex-col gap-3">
-                                {Object.entries(deliveryMethods).map(([key, opt]) => (
-                                    <div
-                                        key={key}
-                                        onClick={() => setDeliveryMethod(key)}
-                                        className={`flex items-center justify-between gap-3 border rounded-xl p-4 cursor-pointer transition-colors duration-250 ${deliveryMethod === key ? "border-accent-600 bg-accent-50" : "border-gray-200 hover:border-gray-400"}`}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <p className={`min-w-3.5 h-3.5 border rounded-full ${deliveryMethod === key ? "bg-accent-500 border-accent-500" : ""}`}></p>
-                                            <div>
-                                                <p className="text-sm font-medium">{opt.label}</p>
-                                                <p className="text-xs text-gray-400">Arrives {estimatedDeliveryDate(key)}</p>
-                                            </div>
-                                        </div>
-                                        <p className="text-sm font-medium">
-                                            {key === "STANDARD"
-                                                ? `${currency}${opt.fee} (free over ${currency}${storeSettings?.freeShippingThreshold ?? 999})`
-                                                : `${currency}${opt.fee}`}
-                                        </p>
-                                    </div>
+                    </Part>
+                    <Part title="Payment">
+                        {payments.length === 0 ? <p className="rounded-lg bg-madder-50 p-4">We can&rsquo;t take orders online right now. Please call {store.phone}.</p> : (
+                            <div className="space-y-3">
+                                {payments.map((key) => (
+                                    <Option key={key} name="payment" checked={chosen === key} onChange={() => setPayment(key)}>
+                                        <span className="flex-1"><span className="block font-semibold">{PAYMENTS[key].title}</span><span className="text-[15px] text-muted">{PAYMENTS[key].note}</span></span>
+                                        <Icon name={PAYMENTS[key].icon} className="h-6 w-6 text-indigo-600" />
+                                    </Option>
                                 ))}
                             </div>
-                        </>
-                    )}
-
-                    {currentStep === "payment" && (
-                        <>
-                            <Title text1="PAYMENT" text2="METHOD" />
-                            <div className="flex gap-3 flex-col">
-                                <div onClick={() => setMethod("stripe")} className={`flex items-center gap-3 border rounded-xl p-2 px-3 cursor-pointer transition-colors duration-250 ${method === "stripe" ? "border-accent-600" : "border-gray-200 hover:border-gray-400"}`}>
-                                    <p className={`min-w-3.5 h-3.5 border rounded-full ${method === "stripe" ? "bg-accent-500 border-accent-500" : ""}`}></p>
-                                    <img src={assets.stripe_logo} alt="" className="h-5 mx-4" />
-                                </div>
-                                <div onClick={() => setMethod("razorpay")} className={`flex items-center gap-3 border rounded-xl p-2 px-3 cursor-pointer transition-colors duration-250 ${method === "razorpay" ? "border-accent-600" : "border-gray-200 hover:border-gray-400"}`}>
-                                    <p className={`min-w-3.5 h-3.5 border rounded-full ${method === "razorpay" ? "bg-accent-500 border-accent-500" : ""}`}></p>
-                                    <img src={assets.razorpay_logo} alt="" className="h-5 mx-4" />
-                                </div>
-                                <div onClick={() => setMethod("cod")} className={`flex items-center gap-3 border rounded-xl p-2 px-3 cursor-pointer transition-colors duration-250 ${method === "cod" ? "border-accent-600" : "border-gray-200 hover:border-gray-400"}`}>
-                                    <p className={`min-w-3.5 h-3.5 border rounded-full ${method === "cod" ? "bg-accent-500 border-accent-500" : ""}`}></p>
-                                    <p className="text-gray-500 text-sm font-medium mx-4">CASH ON DELIVERY</p>
-                                </div>
-                            </div>
-                        </>
-                    )}
-
-                    {currentStep === "summary" && (
-                        <>
-                            <Title text1="ORDER" text2="SUMMARY" />
-                            <div className="text-sm text-gray-600 flex flex-col gap-3">
-                                <div className="border border-gray-100 rounded-xl p-3 bg-gray-50/60">
-                                    <p className="font-medium text-ink mb-1">Contact</p>
-                                    <p>{formData.firstName} {formData.lastName}</p>
-                                    <p>{formData.email}</p>
-                                    <p>{formData.countryCode}{formData.phone}</p>
-                                </div>
-                                <div className="border border-gray-100 rounded-xl p-3 bg-gray-50/60">
-                                    <p className="font-medium text-ink mb-1">Shipping Address</p>
-                                    <p>{formData.street}</p>
-                                    <p>{formData.city}, {formData.state}, {formData.country} {formData.zipcode}</p>
-                                </div>
-                                <div className="border border-gray-100 rounded-xl p-3 bg-gray-50/60">
-                                    <p className="font-medium text-ink mb-1">Delivery & Payment</p>
-                                    <p>{deliveryMethods[deliveryMethod].label} — arrives {estimatedDeliveryDate(deliveryMethod)}</p>
-                                    <p className="capitalize">{method === "cod" ? "Cash on Delivery" : method}</p>
-                                </div>
-
-                                {loyaltyBalance > 0 && (
-                                    <div className="border border-gray-100 rounded-xl p-3 bg-gray-50/60">
-                                        <p className="font-medium text-ink mb-1">Loyalty Points ({loyaltyBalance} available)</p>
-                                        {appliedPoints > 0 ? (
-                                            <div className="flex items-center justify-between">
-                                                <p className="text-accent-600">{appliedPoints} points applied (-{currency}{appliedDiscount})</p>
-                                                <button type="button" onClick={removeAppliedPoints} className="text-xs text-gray-400 hover:text-red-500 underline underline-offset-2">Remove</button>
-                                            </div>
-                                        ) : (
-                                            <div className="flex gap-2">
-                                                <input
-                                                    type="number"
-                                                    min="1"
-                                                    max={loyaltyBalance}
-                                                    value={redeemPointsInput}
-                                                    onChange={(e) => setRedeemPointsInput(e.target.value)}
-                                                    placeholder={`Up to ${loyaltyBalance}`}
-                                                    className="flex-1 border border-gray-200 rounded-lg px-3 py-1.5 text-sm bg-white outline-none focus:border-accent-500"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={applyPoints}
-                                                    disabled={applyingPoints}
-                                                    className="px-4 py-1.5 text-xs bg-ink text-white rounded-lg hover:bg-accent-600 transition-colors duration-250 disabled:opacity-60"
-                                                >
-                                                    {applyingPoints ? "Applying…" : "Apply"}
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </>
-                    )}
-
-                    <div className="flex justify-between mt-4">
-                        {stepIndex > 0 ? (
-                            <button type="button" onClick={goBack} className="px-6 py-2.5 text-sm border border-gray-300 rounded-full hover:border-gray-400 transition-colors duration-250">
-                                Back
-                            </button>
-                        ) : <span />}
-                        {stepIndex < STEPS.length - 1 && (
-                            <button type="button" onClick={goNext} className="px-8 py-2.5 text-sm bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250">
-                                Continue
-                            </button>
                         )}
-                    </div>
+                    </Part>
                 </div>
-
-                <div className="mt-2 w-full sm:max-w-[420px]">
-                    <CartTotal />
-                    {currentStep === "summary" && (
-                        <div className="w-full text-end mt-8">
-                            <button
-                                type="button"
-                                onClick={onPlaceOrder}
-                                disabled={submitting}
-                                className="px-16 py-3 text-sm bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                                {submitting ? "PLACING ORDER…" : "PLACE ORDER"}
-                            </button>
+                <div className="lg:sticky lg:top-24 lg:self-start">
+                    <Part title="Your order">
+                        <ul className="rail -mx-4 px-4 pb-1 lg:mx-0 lg:block lg:max-h-72 lg:space-y-3 lg:overflow-y-auto lg:px-0">
+                            {cartItems.map((item) => (
+                                <li key={item.id} className="w-[76px] lg:flex lg:w-auto lg:items-center lg:gap-4">
+                                    <div className="relative h-24 w-[76px] shrink-0 overflow-hidden rounded-swatch bg-cloth"><ProductPhoto product={item.product} /><span className="price absolute bottom-0 right-0 bg-white px-1.5 text-sm font-semibold lg:hidden">{item.size}{item.quantity > 1 && ` x${item.quantity}`}</span></div>
+                                    <div className="hidden min-w-0 flex-1 lg:block"><p className="line-clamp-2">{item.product.name}</p><p className="text-sm text-muted">Size {item.size}, quantity {item.quantity}</p></div>
+                                    <span className="price hidden font-semibold lg:block">{money(item.product.price * item.quantity)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="mt-5 space-y-4">
+                            <CouponBox />
+                            {points.balance > 0 && points.value > 0 && (
+                                <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-line p-4"><input type="checkbox" checked={spendPoints} onChange={(e) => setSpendPoints(e.target.checked)} className="h-5 w-5 accent-indigo-600" /><span><span className="block font-medium">Use my points</span><span className="text-[15px] text-muted">{points.balance} points, worth {money(points.balance * points.value)}</span></span></label>
+                            )}
+                            <Totals totals={totals} coupon={appliedCoupon?.code} />
+                            {placeButton('hidden w-full md:inline-flex')}
                         </div>
-                    )}
+                    </Part>
                 </div>
             </div>
+
+            <div className="safe-b fixed inset-x-0 bottom-0 z-20 bg-white shadow-bar md:hidden">
+                <div className="flex items-center gap-4 px-4 py-2.5"><div><p className="price text-lg font-bold leading-tight">{money(totals.total)}</p><p className="text-sm text-muted">To pay</p></div>{placeButton('flex-1')}</div>
+            </div>
+
+            <Sheet open={sheet === 'pick'} onClose={() => setSheet('')} title="Deliver to" footer={<Button variant="secondary" className="w-full" onClick={() => setSheet('new')}>Add a new address</Button>}>
+                <div className="space-y-3">{addresses.map((a) => <Option key={a.id} name="address" checked={a.id === addressId} onChange={() => { setAddressId(a.id); setSheet(''); }}><div><p className="text-sm font-medium text-indigo-600">{a.label}</p><AddressText address={a} /></div></Option>)}</div>
+            </Sheet>
+            <Sheet open={sheet === 'new'} onClose={() => setSheet('')} title="New address"><AddressForm name={user.name} onSave={saveAddress} saveText="Save and use" /></Sheet>
         </div>
     );
 };

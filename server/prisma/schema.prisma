@@ -59,6 +59,7 @@ model User {
   returnRequests   ReturnRequest[]
   questions        ProductQuestion[]
   pointsLedger     PointsLedgerEntry[]
+  addresses        Address[]
 
   referredBy User?  @relation("Referrals", fields: [referredById], references: [id])
   referrals  User[] @relation("Referrals")
@@ -97,6 +98,9 @@ model Product {
   sizeChart         Json?
   videoUrl          String?  @db.VarChar(500)
 
+  // Removed from the shop but kept because past orders point at it
+  archived          Boolean  @default(false)
+
   cartItems        CartItem[]
   orderItems       OrderItem[]
   wishlistedBy     WishlistItem[]
@@ -111,6 +115,7 @@ model Product {
   @@index([fabric])
   @@index([color])
   @@index([collectionName])
+  @@index([archived])
   @@map("products")
 }
 
@@ -182,6 +187,11 @@ model Order {
   trackingUrl    String?       @db.VarChar(500)
   pointsRedeemed Int           @default(0)
   pointsEarned   Boolean       @default(false)
+  // True while this order's items are out of stock because of it. Cancelling
+  // puts them back and clears it, so stock is never returned twice.
+  stockHeld      Boolean       @default(false)
+  cancelReason   String?       @db.VarChar(300)
+  deliveredAt    DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -322,10 +332,16 @@ enum ReturnStatus {
   COMPLETED
 }
 
+enum ReturnType {
+  RETURN
+  EXCHANGE
+}
+
 model ReturnRequest {
   id        String       @id @default(uuid())
   orderId   String
   userId    String
+  type      ReturnType   @default(RETURN)
   reason    String       @db.VarChar(500)
   status    ReturnStatus @default(REQUESTED)
   adminNote String?      @db.VarChar(500)
@@ -376,4 +392,48 @@ model PointsLedgerEntry {
 
   @@index([userId])
   @@map("points_ledger_entries")
+}
+
+// Key-value store used only when REDIS_URL is not set (see
+// src/config/redis.js). Holds refresh and password-reset tokens so logins
+// survive across serverless instances without a Redis server.
+model KvEntry {
+  key       String    @id @db.VarChar(191)
+  value     String    @db.Text
+  expiresAt DateTime?
+
+  @@index([expiresAt])
+  @@map("kv_entries")
+}
+
+// A customer's saved delivery addresses. Orders keep their own copy of the
+// address, so editing or deleting one here never changes a past order.
+model Address {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String   @default("Home") @db.VarChar(40)
+  firstName String   @db.VarChar(80)
+  lastName  String   @db.VarChar(80)
+  phone     String   @db.VarChar(20)
+  street    String   @db.VarChar(300)
+  city      String   @db.VarChar(100)
+  state     String   @db.VarChar(100)
+  zipcode   String   @db.VarChar(12)
+  country   String   @default("India") @db.VarChar(80)
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique @db.VarChar(190)
+  createdAt DateTime @default(now())
+
+  @@map("newsletter_subscribers")
 }

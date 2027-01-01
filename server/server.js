@@ -20,8 +20,10 @@ async function bootstrap() {
         if (!env.isVercel) process.exit(1);
     }
 
+    // On Vercel, skip the start-up test query: it takes the instance's only
+    // database connection while the first request is waiting for it.
     try {
-        await connectDatabase();
+        if (!env.isVercel) await connectDatabase();
     } catch (err) {
         logger.error(`Failed to connect to MySQL: ${err.message}`);
         if (!env.isVercel) process.exit(1);

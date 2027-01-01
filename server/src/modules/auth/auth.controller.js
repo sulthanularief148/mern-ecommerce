@@ -31,7 +31,7 @@ export const refresh = asyncHandler(async (req, res) => {
 export const logout = asyncHandler(async (req, res) => {
     const token = req.cookies?.[REFRESH_COOKIE_NAME];
     await authService.logout(token, req.user?.id);
-    res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/auth' });
+    res.clearCookie(REFRESH_COOKIE_NAME, { ...refreshCookieOptions(), maxAge: undefined });
     sendResponse(res, 200, null, 'Logged out successfully');
 });
 
@@ -53,7 +53,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
 
 export const changePassword = asyncHandler(async (req, res) => {
     await authService.changePassword(req.user.id, req.body);
-    res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/auth' });
+    res.clearCookie(REFRESH_COOKIE_NAME, { ...refreshCookieOptions(), maxAge: undefined });
     sendResponse(res, 200, null, 'Password changed. Please log in again.');
 });
 

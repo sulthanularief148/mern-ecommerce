@@ -12,8 +12,8 @@ export const dashboardService = {
             prisma.order.aggregate({ _sum: { amount: true }, where: { status: { not: 'CANCELLED' } } }),
             prisma.order.count(),
             prisma.user.count({ where: { role: 'CUSTOMER' } }),
-            prisma.product.count(),
-            prisma.product.count({ where: { stock: { lte: LOW_STOCK_THRESHOLD } } }),
+            prisma.product.count({ where: { archived: false } }),
+            prisma.product.count({ where: { archived: false, stock: { lte: LOW_STOCK_THRESHOLD } } }),
             prisma.order.count({ where: { status: { in: ACTIVE_STATUSES } } }),
             prisma.order.findMany({
                 orderBy: { createdAt: 'desc' },

@@ -1,33 +1,22 @@
-import { useContext, useEffect } from "react";
-import { ShopContext } from "../context/ShopContext";
-import { SectionWrapper } from "../hoc";
-import { Title, ProductsItem } from "../components";
+import { useShop } from '../context/ShopContext';
+import { usePageTitle } from '../context/PageTitle';
+import { ProductGrid } from '../components/ProductCard';
+import { GridSkeleton } from '../components/Skeletons';
+import { Button, Empty } from '../components/ui';
 
 const Wishlist = () => {
-  const { wishlist, loadWishlist, user, authReady } = useContext(ShopContext);
-
-  useEffect(() => {
-    if (user) loadWishlist();
-  }, [user]);
-
-  if (!authReady) return null;
-
-  return (
-    <div className="border-t pt-14">
-      <Title text1="MY" text2="WISHLIST" />
-      {wishlist.length === 0 ? (
-        <p className="py-12 text-center text-gray-400">
-          Your wishlist is empty. Tap the heart icon on any product to save it here.
-        </p>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 gap-y-8 mt-8">
-          {wishlist.map((item) => (
-            <ProductsItem key={item.id} product={item.product} />
-          ))}
+    usePageTitle('Saved');
+    const { user, bagReady, wishlist, products } = useShop();
+    if (!bagReady) return <div className="page pt-5"><GridSkeleton count={4} /></div>;
+    if (!user) return <Empty icon="heart" title="Keep the things you like" action={<Button to="/login?next=/wishlist">Sign in</Button>}>Sign in and tap the heart on anything you want to come back to.</Empty>;
+    // Use the live product where we have it, so price and stock are current.
+    const items = wishlist.map((w) => products.find((p) => p.id === w.productId) || w.product).filter((p) => p && !p.archived);
+    return (
+        <div className="page pt-5 md:pt-10">
+            <h2 className="display mb-6 hidden text-4xl md:block">Saved items</h2>
+            {items.length ? <ProductGrid products={items} /> : <Empty icon="heart" title="Nothing saved yet" action={<Button to="/shop">Look around</Button>}>Tap the heart on anything you like and it will be here.</Empty>}
         </div>
-      )}
-    </div>
-  );
+    );
 };
 
-export default SectionWrapper(Wishlist, "wishlist");
+export default Wishlist;

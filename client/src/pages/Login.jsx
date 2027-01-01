@@ -1,99 +1,69 @@
-import { useContext, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AuthShell, AuthInput } from "../components";
-import { UserIcon, MailIcon, LockIcon } from "../components/authIcons";
-import { ShopContext } from "../context/ShopContext";
-import { handleAxiosError } from "../../utils/handleAxiosError";
-import * as authApi from "../services/authApi";
-import { toast } from "react-toastify";
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { useShop } from '../context/ShopContext';
+import { usePageTitle } from '../context/PageTitle';
+import { PASSWORD_HINT, passwordOk } from '../lib/password';
+import { handleAxiosError } from '../../utils/handleAxiosError';
+import * as authApi from '../services/authApi';
+import AuthPage from '../components/AuthPage';
+import { Button, Field } from '../components/ui';
 
+/* global __DEMO__ */
 const Login = () => {
-  const { user, setUser, navigate } = useContext(ShopContext);
-  const [searchParams] = useSearchParams();
-  const [currentState, setCurrentState] = useState(searchParams.get("ref") ? "Sign Up" : "Login");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [referralCode] = useState(searchParams.get("ref") || "");
-  const [loading, setLoading] = useState(false);
+    const navigate = useNavigate();
+    const { user, setUser, cartCount } = useShop();
+    const [params] = useSearchParams();
+    const ref = params.get('ref') || '';
+    // Only ever go back to a page of this store.
+    const asked = params.get('next') || '/account';
+    const next = asked.startsWith('/') && !asked.startsWith('//') ? asked : '/account';
+    const [joining, setJoining] = useState(Boolean(ref) || params.get('new') === '1');
+    const [form, setForm] = useState({ name: '', email: '', password: '', referralCode: ref });
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(false);
+    usePageTitle(joining ? 'Create account' : 'Sign in');
 
-  const isSignUp = currentState === "Sign Up";
+    useEffect(() => { if (user) navigate(next, { replace: true }); }, [user, next, navigate]);
 
-  const onSubmitHandler = async (e) => {
-    e.preventDefault();
-    setLoading(true);
+    const bind = (key) => ({ value: form[key], error: errors[key], onChange: (e) => { setForm({ ...form, [key]: e.target.value }); setErrors({}); } });
 
-    try {
-      if (isSignUp) {
-        const registeredUser = await authApi.register({ name, email, password, referralCode });
-        setUser(registeredUser);
-        toast.success(referralCode ? "Registered successfully! Referral bonus applied." : "Registered successfully!");
-      } else {
-        const loggedInUser = await authApi.login({ email, password });
-        setUser(loggedInUser);
-        toast.success("Logged in successfully!");
-      }
-    } catch (error) {
-      toast.error(handleAxiosError(error, "Something went wrong!"));
-      console.error("Auth Error:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const submit = async (e) => {
+        e.preventDefault();
+        const found = {};
+        if (joining && !form.name.trim()) found.name = 'Enter your name';
+        if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) found.email = 'Enter an email like name@example.com';
+        if (!form.password) found.password = 'Enter your password';
+        else if (joining && !passwordOk(form.password)) found.password = PASSWORD_HINT;
+        setErrors(found);
+        if (Object.keys(found).length) return;
+        setBusy(true);
+        try {
+            const signedIn = joining ? await authApi.register({ ...form, name: form.name.trim(), email: form.email.trim() }) : await authApi.login({ email: form.email.trim(), password: form.password });
+            setUser(signedIn);
+            toast.success(joining ? 'Your account is ready' : `Welcome back, ${signedIn.name.split(' ')[0]}`);
+        } catch (error) {
+            setErrors({ form: handleAxiosError(error, "That didn't work. Please try again.") });
+            setBusy(false);
+        }
+    };
 
-  useEffect(() => {
-    if (user) navigate("/");
-  }, [user, navigate]);
-
-  return (
-    <AuthShell
-      eyebrow={isSignUp ? "Join us" : "Welcome back"}
-      title={isSignUp ? "Create your account" : "Sign in"}
-      subtitle={isSignUp ? "A few details and you're in." : "Pick up right where you left off."}
-    >
-      <form onSubmit={onSubmitHandler} className="flex flex-col gap-3.5">
-        {referralCode && isSignUp && (
-          <p className="text-xs text-accent-700 bg-accent-50 border border-accent-100 px-3 py-2.5 rounded-xl">
-            You&apos;ve been referred — sign up to get a bonus of loyalty points!
-          </p>
-        )}
-
-        {isSignUp && (
-          <AuthInput icon={<UserIcon />} label="Full name" name="name" required
-            value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-        )}
-        <AuthInput icon={<MailIcon />} label="Email" type="email" name="email" required
-          value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        <AuthInput icon={<LockIcon />} label="Password" type="password" name="password" required
-          value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={isSignUp ? "new-password" : "current-password"} />
-
-        {!isSignUp && (
-          <Link to="/forgot-password" className="self-end text-xs text-gray-400 hover:text-accent-600 transition-colors duration-250 -mt-1">
-            Forgot your password?
-          </Link>
-        )}
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-2 bg-ink text-white font-medium py-3 rounded-xl hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60"
-        >
-          {loading ? "Please wait…" : isSignUp ? "Create account" : "Sign in"}
-        </button>
-
-        <p className="text-center text-sm text-gray-500 mt-2">
-          {isSignUp ? "Already have an account?" : "New to Webfarm's Wear?"}{" "}
-          <button
-            type="button"
-            onClick={() => setCurrentState(isSignUp ? "Login" : "Sign Up")}
-            className="text-ink font-medium hover:text-accent-600 transition-colors duration-250"
-          >
-            {isSignUp ? "Sign in" : "Create an account"}
-          </button>
-        </p>
-      </form>
-    </AuthShell>
-  );
+    return (
+        <AuthPage title={joining ? 'Create your account' : 'Sign in'} note={next === '/checkout' || cartCount > 0 ? 'Your bag comes with you.' : joining ? 'For faster checkout and order updates.' : 'To see your orders and saved items.'}>
+            <form onSubmit={submit} noValidate className="space-y-4">
+                {joining && <Field label="Your name" autoComplete="name" {...bind('name')} />}
+                <Field label="Email" type="email" inputMode="email" autoComplete="email" {...bind('email')} />
+                <Field label="Password" type="password" autoComplete={joining ? 'new-password' : 'current-password'} hint={joining ? PASSWORD_HINT : undefined} {...bind('password')} />
+                {joining && <Field label="Referral code (optional)" autoComplete="off" {...bind('referralCode')} />}
+                {!joining && <p className="text-right"><Link to="/forgot-password" className="inline-block py-1 font-medium text-indigo-600">Forgot your password?</Link></p>}
+                {errors.form && <p role="alert" className="rounded-lg bg-madder-50 p-3.5 font-medium text-madder-700">{errors.form}</p>}
+                <Button type="submit" busy={busy} className="w-full">{joining ? 'Create account' : 'Sign in'}</Button>
+            </form>
+            {__DEMO__ && <Button variant="quiet" className="mt-3 w-full" onClick={async () => setUser(await authApi.login({ email: 'asha@example.com', password: '' }))}>Look around as a sample shopper</Button>}
+            {joining && <p className="mt-4 text-sm text-muted">By creating an account you agree to our <Link to="/terms" className="underline">terms</Link> and <Link to="/privacy-policy" className="underline">privacy policy</Link>.</p>}
+            <p className="mt-8 border-t border-line pt-5 text-center">{joining ? 'Already have an account?' : 'New here?'} <button type="button" onClick={() => { setJoining(!joining); setErrors({}); }} className="py-2 font-semibold text-indigo-600 underline underline-offset-4">{joining ? 'Sign in' : 'Create an account'}</button></p>
+        </AuthPage>
+    );
 };
 
 export default Login;

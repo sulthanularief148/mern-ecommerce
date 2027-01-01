@@ -1,73 +1,45 @@
-import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { toast } from "react-toastify";
-import { AuthShell, AuthInput } from "../components";
-import { LockIcon } from "../components/authIcons";
-import { handleAxiosError } from "../../utils/handleAxiosError";
-import * as authApi from "../services/authApi";
+import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { usePageTitle } from '../context/PageTitle';
+import { PASSWORD_HINT, passwordOk } from '../lib/password';
+import { handleAxiosError } from '../../utils/handleAxiosError';
+import { resetPassword } from '../services/authApi';
+import AuthPage from '../components/AuthPage';
+import { Button, Field } from '../components/ui';
 
 const ResetPassword = () => {
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const token = searchParams.get("token") || "";
+    usePageTitle('New password');
+    const navigate = useNavigate();
+    const token = useSearchParams()[0].get('token');
+    const [password, setPassword] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
 
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+    if (!token) return <AuthPage title="This link is not complete" note="Open the link from your email again, or ask for a new one."><Button to="/forgot-password" className="w-full">Send a new link</Button></AuthPage>;
 
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    if (!token) {
-      toast.error("This reset link is missing its token — please request a new one.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error("Passwords don't match");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await authApi.resetPassword({ token, newPassword });
-      toast.success("Password reset — please log in with your new password");
-      navigate("/login");
-    } catch (error) {
-      toast.error(handleAxiosError(error, "This reset link is invalid or has expired"));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    const submit = async (e) => {
+        e.preventDefault();
+        if (!passwordOk(password)) { setError(PASSWORD_HINT); return; }
+        setBusy(true);
+        try {
+            await resetPassword({ token, newPassword: password });
+            toast.success('Password changed. Sign in with the new one');
+            navigate('/login');
+        } catch (err) {
+            setError(handleAxiosError(err, "That didn't work. Please try again."));
+            setBusy(false);
+        }
+    };
 
-  return (
-    <AuthShell
-      eyebrow="Account recovery"
-      title="Set a new password"
-      subtitle={token ? "Make it something you'll remember." : undefined}
-    >
-      {!token && (
-        <p className="text-sm text-red-500 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 mb-4">
-          This link is missing a reset token. Please request a new one from the{" "}
-          <Link to="/forgot-password" className="underline">forgot password</Link> page.
-        </p>
-      )}
-
-      <form onSubmit={onSubmit} className="flex flex-col gap-3.5">
-        <AuthInput icon={<LockIcon />} label="New password" type="password" name="newPassword" required
-          value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
-        <AuthInput icon={<LockIcon />} label="Confirm new password" type="password" name="confirmPassword" required
-          value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
-        <button
-          type="submit"
-          disabled={submitting || !token}
-          className="mt-2 bg-ink text-white font-medium py-3 rounded-xl hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60"
-        >
-          {submitting ? "Resetting…" : "Reset password"}
-        </button>
-        <Link to="/login" className="text-center text-sm text-gray-500 hover:text-ink transition-colors duration-250 mt-1">
-          ← Back to sign in
-        </Link>
-      </form>
-    </AuthShell>
-  );
+    return (
+        <AuthPage title="Set a new password">
+            <form onSubmit={submit} noValidate className="space-y-4">
+                <Field label="New password" type="password" autoComplete="new-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} error={error} hint={PASSWORD_HINT} />
+                <Button type="submit" busy={busy} className="w-full">Save password</Button>
+            </form>
+        </AuthPage>
+    );
 };
 
 export default ResetPassword;

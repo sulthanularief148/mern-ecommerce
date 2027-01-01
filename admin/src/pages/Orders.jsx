@@ -1,205 +1,75 @@
-import { useEffect, useState } from 'react';
-import { toast } from 'react-toastify';
-import { currency } from '../config';
-import { assets } from '../assets/assets';
-import { api } from '../lib/apiClient';
-import { downloadBlob } from '../lib/downloadBlob';
-import { handleAxiosError } from '../utils/handleAxiosError';
-import OrderTracker from '../components/OrderTracker';
+import { useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { usePageTitle } from '../context';
+import { count, dateTime, money, orderNo } from '../lib/format';
+import { fetchOrders } from '../lib/orderList';
+import { PAID_BY } from '../lib/orders';
+import { useLoad } from '../lib/useLoad';
+import { Loaded, OrderStatus, Tag, Thumb } from '../components/bits';
+import Table from '../components/Table';
+import { Button, Empty, SearchBox, Tabs } from '../components/ui';
 
-const STATUS_OPTIONS = [
-  { value: 'ORDER_PLACED', label: 'Order Placed' },
-  { value: 'PACKING', label: 'Packing' },
-  { value: 'SHIPPED', label: 'Shipped' },
-  { value: 'OUT_FOR_DELIVERY', label: 'Out For Delivery' },
-  { value: 'DELIVERED', label: 'Delivered' },
-  { value: 'CANCELLED', label: 'Cancelled' },
-];
+const GROUPS = {
+    open: { label: 'To do', has: (o) => !['DELIVERED', 'CANCELLED'].includes(o.status) },
+    new: { label: 'New', has: (o) => o.status === 'ORDER_PLACED' },
+    way: { label: 'On the way', has: (o) => ['SHIPPED', 'OUT_FOR_DELIVERY'].includes(o.status) },
+    done: { label: 'Delivered', has: (o) => o.status === 'DELIVERED' },
+    off: { label: 'Cancelled', has: (o) => o.status === 'CANCELLED' },
+    all: { label: 'All', has: () => true },
+};
+
+const who = (o) => `${o.address?.firstName || ''} ${o.address?.lastName || ''}`.trim() || o.user?.name || o.user?.email;
+const pieces = (o) => o.items.reduce((n, i) => n + i.quantity, 0);
+const Paid = ({ o }) => (o.payment ? <Tag tone="good">Paid</Tag> : <Tag tone="off">{o.paymentMethod === 'COD' ? 'Cash on delivery' : 'Not paid'}</Tag>);
+
+const List = ({ orders }) => {
+    const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const [text, setText] = useState('');
+    const [limit, setLimit] = useState(40);
+    const tab = GROUPS[params.get('show')] ? params.get('show') : 'open';
+
+    const rows = useMemo(() => {
+        const q = text.trim().toLowerCase();
+        if (!q) return orders.filter(GROUPS[tab].has);
+        // Searching looks through every order, whatever tab is open.
+        return orders.filter((o) => [o.id, who(o), o.user?.email, o.address?.phone, o.address?.city, o.trackingNumber, ...o.items.map((i) => i.name)].filter(Boolean).join(' ').toLowerCase().includes(q));
+    }, [orders, tab, text]);
+
+    return (
+        <>
+            <div className="mb-3 flex"><SearchBox value={text} onChange={setText} placeholder="Name, phone, order number or product" /></div>
+            {!text && <Tabs value={tab} onChange={(v) => { setParams({ show: v }, { replace: true }); setLimit(40); }} tabs={Object.entries(GROUPS).map(([value, g]) => ({ value, label: g.label, count: orders.filter(g.has).length }))} />}
+            <Table
+                rows={rows.slice(0, limit)} onOpen={(o) => navigate(`/orders/${o.id}`)}
+                empty={<Empty icon="box" title={text ? 'No order matches' : orders.length ? 'Nothing here' : 'No orders yet'}>{text ? 'Try part of the name or phone number.' : orders.length ? 'Orders move here as you update them.' : 'New orders will show up here.'}</Empty>}
+                card={(o) => (
+                    <span className="flex gap-3">
+                        <Thumb src={o.items[0]?.product?.images?.[0]} className="h-[68px] w-[54px]" />
+                        <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline justify-between gap-2"><b className="truncate font-semibold">{who(o)}</b><b className="price font-semibold">{money(o.amount)}</b></span>
+                            <span className="block truncate text-[15px] text-muted">{count(pieces(o), 'item')}, {o.address?.city}, {dateTime(o.createdAt)}</span>
+                            <span className="mt-1.5 flex flex-wrap gap-1.5"><OrderStatus status={o.status} /><Paid o={o} />{o.deliveryMethod === 'EXPRESS' && <Tag tone="bad">Express</Tag>}</span>
+                        </span>
+                    </span>
+                )}
+                columns={[
+                    { title: 'Order', render: (o) => <span className="flex items-center gap-3"><Thumb src={o.items[0]?.product?.images?.[0]} /><span><b className="block font-semibold">{orderNo(o.id)}</b><span className="text-sm text-muted">{dateTime(o.createdAt)}</span></span></span> },
+                    { title: 'Customer', render: (o) => <>{who(o)}<span className="block text-sm text-muted">{o.address?.city}</span></> },
+                    { title: 'Items', render: pieces },
+                    { title: 'Payment', render: (o) => <><Paid o={o} />{(o.payment || o.paymentMethod !== 'COD') && <span className="block text-sm text-muted">{PAID_BY[o.paymentMethod]}</span>}</> },
+                    { title: 'Status', render: (o) => <span className="flex flex-wrap gap-1.5"><OrderStatus status={o.status} />{o.deliveryMethod === 'EXPRESS' && <Tag tone="bad">Express</Tag>}</span> },
+                    { title: 'Total', align: 'right', render: (o) => <b className="font-semibold">{money(o.amount)}</b> },
+                ]}
+            />
+            {rows.length > limit && <div className="mt-5 text-center"><Button variant="secondary" onClick={() => setLimit((n) => n + 40)}>Show more</Button></div>}
+        </>
+    );
+};
 
 const Orders = () => {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [trackingDrafts, setTrackingDrafts] = useState({});
-  const [savingTracking, setSavingTracking] = useState(null);
-
-  const fetchAllOrders = async () => {
-    setLoading(true);
-    try {
-      const response = await api.post('/api/orders/admin/list');
-      setOrders(response.data.data.orders || []);
-    } catch (error) {
-      toast.error(handleAxiosError(error, "Failed to load orders"));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOrderStatus = async (event, orderId) => {
-    try {
-      const response = await api.post('/api/orders/admin/status', { orderId, status: event.target.value });
-      if (response.data.success) {
-        fetchAllOrders();
-        toast.success('Order status updated successfully!');
-      }
-    } catch (error) {
-      toast.error(handleAxiosError(error, "Failed to update order status"));
-    }
-  };
-
-  useEffect(() => {
-    fetchAllOrders();
-  }, []);
-
-  const trackingDraftFor = (order) => trackingDrafts[order.id] ?? {
-    trackingNumber: order.trackingNumber || '',
-    carrier: order.carrier || '',
-  };
-
-  const setTrackingField = (orderId, field, value) => {
-    setTrackingDrafts((prev) => ({
-      ...prev,
-      [orderId]: { ...trackingDraftFor({ id: orderId, ...prev[orderId] }), [field]: value },
-    }));
-  };
-
-  const saveTracking = async (order) => {
-    const draft = trackingDraftFor(order);
-    setSavingTracking(order.id);
-    try {
-      await api.post('/api/orders/admin/tracking', {
-        orderId: order.id,
-        trackingNumber: draft.trackingNumber,
-        carrier: draft.carrier,
-      });
-      toast.success('Tracking info saved');
-      fetchAllOrders();
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to save tracking info'));
-    } finally {
-      setSavingTracking(null);
-    }
-  };
-
-  const downloadInvoice = async (order) => {
-    try {
-      const response = await api.get(`/api/orders/admin/${order.id}/invoice`, { responseType: 'blob' });
-      downloadBlob(response.data, `invoice-${order.id.slice(0, 8)}.pdf`);
-    } catch (error) {
-      toast.error(handleAxiosError(error, 'Failed to download invoice'));
-    }
-  };
-
-  if (loading) {
-    return <div className="py-16 text-center text-gray-400">Loading orders…</div>;
-  }
-
-  if (!orders.length) {
-    return <div className="py-16 text-center text-gray-400">No orders yet.</div>;
-  }
-
-  return (
-    <div className="order-container">
-      {orders.map((order) => (
-        <div
-          key={order.id}
-          className="border border-gray-100 p-5 md:p-8 my-3 md:my-4 text-xs sm:text-sm text-gray-700 rounded-2xl shadow-soft bg-white"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-[0.5r_2fr_1fr] lg:grid-cols-[0.5fr_2fr_1fr_1fr_1fr] gap-3 items-start">
-            <div className="flex flex-wrap gap-1 w-16">
-              {order.items.slice(0, 4).map((item) => (
-                <img
-                  key={item.id}
-                  src={item.product?.images?.[0] || assets.parcel_icon}
-                  alt={item.name}
-                  className="w-7 h-7 object-cover rounded border border-gray-200"
-                />
-              ))}
-            </div>
-            <div>
-              <div className="order-items">
-                {order.items.map((item, idx) => (
-                  <p key={item.id} className="py-[0.5]">
-                    {item.name} × {item.quantity} <span>(Size: {item.size})</span>
-                    {idx < order.items.length - 1 && ','}
-                  </p>
-                ))}
-              </div>
-              <p className="mt-3 mb-2 font-medium">{`${order.address.firstName} ${order.address.lastName}`}</p>
-              <div className="order-address">
-                <p>{`${order.address.street},`}</p>
-                <p>{`${order.address.city}, ${order.address.state}, ${order.address.country}, ${order.address.zipcode}`}</p>
-              </div>
-              <p>{order.address.phone}</p>
-            </div>
-            <div>
-              <p className="text-sm sm:text-[15px]">Items: {order.items.length}</p>
-              <p className="mt-3">Payment Method: {order.paymentMethod}</p>
-              <p>Payment: {order.payment ? 'Done' : 'Pending'}</p>
-              <p>Date: {new Date(order.createdAt).toDateString()}</p>
-            </div>
-            <div className="text-sm sm:text-[15px]">
-              <p className="font-semibold">{currency}{order.amount}</p>
-              {order.couponCode && (
-                <p className="text-xs text-accent-600 mt-1">
-                  {order.couponCode} (-{currency}{order.discountAmount})
-                </p>
-              )}
-              <p className="text-xs text-gray-400 mt-1">{order.deliveryMethod === 'EXPRESS' ? 'Express' : 'Standard'} delivery</p>
-            </div>
-            <select
-              onChange={(event) => handleOrderStatus(event, order.id)}
-              value={order.status}
-              className="p-2 font-semibold"
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="max-w-md mt-5 pt-4 border-t border-gray-100">
-            <OrderTracker status={order.status} />
-          </div>
-          <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-end gap-2">
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-gray-400">Carrier</label>
-              <input
-                type="text"
-                value={trackingDraftFor(order).carrier}
-                onChange={(e) => setTrackingField(order.id, 'carrier', e.target.value)}
-                placeholder="e.g. Delhivery"
-                className="px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-xs w-32"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-gray-400">Tracking Number</label>
-              <input
-                type="text"
-                value={trackingDraftFor(order).trackingNumber}
-                onChange={(e) => setTrackingField(order.id, 'trackingNumber', e.target.value)}
-                placeholder="Tracking number"
-                className="px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:border-accent-500 outline-none text-xs w-40"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => saveTracking(order)}
-              disabled={savingTracking === order.id}
-              className="text-xs px-4 py-2 bg-ink text-white rounded-full hover:bg-accent-600 hover:shadow-soft transition-all duration-250 disabled:opacity-60"
-            >
-              {savingTracking === order.id ? 'Saving…' : 'Save Tracking'}
-            </button>
-            <button
-              type="button"
-              onClick={() => downloadInvoice(order)}
-              className="text-xs px-4 py-2 border border-gray-200 rounded-full hover:bg-gray-50 transition-colors duration-250"
-            >
-              Download Invoice
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+    usePageTitle('Orders');
+    return <Loaded state={useLoad(fetchOrders)}>{(orders) => <List orders={orders} />}</Loaded>;
 };
 
 export default Orders;

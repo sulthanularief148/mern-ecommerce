@@ -1,42 +1,72 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
+@font-face {
+    font-family: "Anek Latin";
+    src: url("/fonts/anek-latin.woff2") format("woff2");
+    font-weight: 100 800;
+    font-stretch: 75% 125%;
+    font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-
-* {
-    font-family: "Outfit", sans-serif;
-}
-html {
-    scroll-behavior: smooth;
-}
-body {
-    color: #0F172A;
-    background-color: #FAF9F6;
-}
-a.active hr{
-    display: block;
-}
-a.active p {
-    color: #0F172A;
-    font-weight: 600;
-}
-.heading-display {
-    font-family: "Outfit", sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-}
-  ::-webkit-scrollbar{
-    display: none;
-  }
- @media (max-width: 640px) {
-    a.active  {
-        background-color: #0F172A;
-        color: white;
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+        -webkit-text-size-adjust: 100%;
+        scroll-padding-top: 5rem;
     }
- }
+    body {
+        @apply bg-white font-sans text-ink antialiased;
+        font-size: 16px;
+        line-height: 1.5;
+        overscroll-behavior-y: none;
+    }
+    :focus-visible {
+        outline: 2px solid #3B44A6;
+        outline-offset: 2px;
+    }
+    ::selection { background: #F6B42C; color: #171A3D; }
+    /* 16px keeps iPhones from zooming the page when a field is tapped. */
+    input, select, textarea { font-size: 16px; }
+    input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+    input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+}
 
- ::selection {
-    background-color: #C9A24B;
-    color: #0F172A;
- }
+@layer components {
+    /* Headlines use the wide cut of the typeface. */
+    .display { font-stretch: 116%; font-weight: 700; letter-spacing: -0.015em; line-height: 1.08; }
+    .price { font-variant-numeric: tabular-nums; }
+    .page { @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-10; }
+    .rail { @apply flex gap-3 overflow-x-auto overscroll-x-contain; scroll-snap-type: x proximity; scroll-padding-inline: 1rem; scrollbar-width: none; }
+    .rail::-webkit-scrollbar { display: none; }
+    .rail > * { scroll-snap-align: start; flex-shrink: 0; }
+    .skeleton { @apply animate-sheen; background: linear-gradient(90deg, #ECEEF6 25%, #F7F8FC 50%, #ECEEF6 75%) 0 0 / 200% 100%; }
+
+    dialog.sheet { @apply m-0 mt-auto w-full max-w-none bg-white p-0 text-ink; max-height: 88dvh; border-radius: 20px 20px 0 0; }
+    dialog.sheet::backdrop { background: rgba(18, 21, 63, 0.5); }
+    dialog.sheet[open] { @apply flex animate-sheet flex-col; }
+    @media (min-width: 768px) {
+        dialog.sheet { @apply m-auto; width: min(92vw, 30rem); border-radius: 16px; }
+        dialog.sheet.wide { width: min(92vw, 44rem); }
+        dialog.sheet[open] { @apply animate-pop; }
+    }
+}
+
+@layer utilities {
+    .safe-b { padding-bottom: env(safe-area-inset-bottom); }
+    .safe-t { padding-top: env(safe-area-inset-top); }
+    /* Clears the phone tab bar. */
+    .above-tabs { bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
+}
+
+.Toastify__toast-container { --toastify-toast-min-height: 48px; font-family: inherit; }
+.Toastify__toast { border-radius: 10px !important; font-family: inherit !important; }
+@media (max-width: 767px) {
+    .Toastify__toast-container { left: 12px !important; right: 12px !important; width: auto !important; bottom: calc(4.75rem + env(safe-area-inset-bottom)) !important; }
+    .Toastify__toast { margin-bottom: 8px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

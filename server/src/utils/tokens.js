@@ -82,7 +82,10 @@ export function refreshCookieOptions() {
     return {
         httpOnly: true,
         secure: env.isProduction,
-        sameSite: 'strict',
+        // The web store, admin panel and API are on different *.vercel.app
+        // sites, so the browser only sends this cookie cross-site if it is
+        // SameSite=None (which requires Secure). Locally it stays Strict.
+        sameSite: env.isProduction ? 'none' : 'strict',
         path: '/api/auth',
         maxAge: env.jwt.refreshExpiresInSeconds * 1000,
     };

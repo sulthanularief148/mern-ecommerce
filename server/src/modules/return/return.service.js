@@ -23,7 +23,7 @@ async function notify(returnRequest, status) {
 }
 
 export const returnService = {
-    async create(userId, { orderId, reason }) {
+    async create(userId, { orderId, type, reason }) {
         const order = await orderRepository.findById(orderId);
         if (!order) throw ApiError.notFound('Order not found');
         if (order.userId !== userId) throw ApiError.forbidden('Not authorized for this order');
@@ -31,19 +31,17 @@ export const returnService = {
             throw ApiError.badRequest('Only delivered orders can be returned');
         }
 
-        // order.updatedAt is an approximation of "delivered at" — the schema
-        // doesn't track a separate delivery timestamp, so an admin editing
-        // tracking info after delivery would nudge this window forward. Not
-        // worth a dedicated column for how rarely that overlap would happen.
-        const daysSinceUpdate = (Date.now() - new Date(order.updatedAt).getTime()) / (24 * 60 * 60 * 1000);
-        if (daysSinceUpdate > RETURN_WINDOW_DAYS) {
+        // Orders delivered before deliveredAt existed fall back to updatedAt.
+        const deliveredAt = order.deliveredAt || order.updatedAt;
+        const daysSinceDelivery = (Date.now() - new Date(deliveredAt).getTime()) / (24 * 60 * 60 * 1000);
+        if (daysSinceDelivery > RETURN_WINDOW_DAYS) {
             throw ApiError.badRequest(`Returns must be requested within ${RETURN_WINDOW_DAYS} days of delivery`);
         }
 
         const existing = await returnRepository.findOpenForOrder(orderId);
         if (existing) throw ApiError.badRequest('A return request for this order is already in progress');
 
-        return returnRepository.create({ orderId, userId, reason });
+        return returnRepository.create({ orderId, userId, type, reason });
     },
 
     async listForUser(userId) {
