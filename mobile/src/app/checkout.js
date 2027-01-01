@@ -9,7 +9,7 @@ import { deliveryMethodsFor, estimatedDeliveryDate, estimateTotals, money } from
 import { RAZORPAY_KEY } from '../lib/config';
 import { readNote, writeNote } from '../lib/storage';
 import { colors, radius } from '../lib/theme';
-import AddressForm, { AddressSheet, AddressText } from '../components/AddressForm';
+import AddressForm, { AddressText } from '../components/AddressForm';
 import CouponBox from '../components/CouponBox';
 import Thumb from '../components/Thumb';
 import { BottomBar, Button, EmptyState, ErrorState, LinkText, Loading, Option, Sheet, T, Totals } from '../components/ui';
@@ -176,10 +176,14 @@ export default function CheckoutScreen() {
                 <View><T w="bold" size={19}>{money(totals.total)}</T><T size={14} color={colors.muted}>To pay</T></View>
                 <Button title={chosen === 'COD' ? 'Place order' : 'Go to payment'} onPress={place} loading={placing} disabled={!chosen} style={{ flex: 1 }} />
             </BottomBar>
-            <Sheet open={sheet === 'pick'} onClose={() => setSheet('')} title="Deliver to" footer={<Button title="Add a new address" variant="secondary" onPress={() => setSheet('new')} />}>
-                {addresses.map((a) => <Option key={a.id} selected={a.id === addressId} onPress={() => { setAddressId(a.id); setSheet(''); }}><T w="medium" size={14} color={colors.indigo}>{a.label}</T><AddressText address={a} /></Option>)}
+            {/* One panel for both steps, because an iPhone can't open a second one while the first is closing. */}
+            <Sheet
+                open={Boolean(sheet)} onClose={() => setSheet('')} title={sheet === 'new' ? 'New address' : 'Deliver to'}
+                footer={sheet === 'pick' && <Button title="Add a new address" variant="secondary" onPress={() => setSheet('new')} />}
+            >
+                {sheet === 'new' ? <AddressForm name={user.name} onSave={saveAddress} saveText="Save and use" />
+                    : addresses.map((a) => <Option key={a.id} selected={a.id === addressId} onPress={() => { setAddressId(a.id); setSheet(''); }}><T w="medium" size={14} color={colors.indigo}>{a.label}</T><AddressText address={a} /></Option>)}
             </Sheet>
-            <AddressSheet open={sheet === 'new'} onClose={() => setSheet('')} title="New address" name={user.name} onSave={saveAddress} saveText="Save and use" />
         </View>
     );
 }

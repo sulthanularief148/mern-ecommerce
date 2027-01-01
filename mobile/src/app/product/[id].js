@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -36,6 +36,7 @@ function Product({ id }) {
     const [busy, setBusy] = useState('');
     const [chart, setChart] = useState(false);
     const [together, setTogether] = useState([]);
+    const page = useRef(null);
 
     // The list may be a few minutes old, so ask for the current price and stock.
     const load = () => svc.fetchProduct(id).then((p) => { setFetched(p); setFailed(''); }).catch((e) => setFailed(e.response?.status === 404 ? 'gone' : 'network'));
@@ -67,7 +68,7 @@ function Product({ id }) {
     ].filter(([, v]) => v);
 
     const add = async (then) => {
-        if (!chosen) { setMissing(true); showToast('Choose a size first', 'error'); return; }
+        if (!chosen) { setMissing(true); page.current?.scrollTo({ y: photoHeight, animated: true }); return; }
         setBusy(then);
         const added = await addToCart(product, chosen, quantity);
         setBusy('');
@@ -88,7 +89,7 @@ function Product({ id }) {
                     ),
                 }}
             />
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
+            <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
                 <View>
                     <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPhoto(Math.round(e.nativeEvent.contentOffset.x / width))}>
                         {images.map((uri, i) => <Image key={uri || i} source={fullPhoto(uri)} style={{ width, height: photoHeight, backgroundColor: colors.cloth }} contentFit="cover" transition={150} />)}
