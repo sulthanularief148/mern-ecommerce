@@ -1,329 +1,250 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useShop } from '../../context/ShopContext';
 import * as svc from '../../lib/services';
 import { errorMessage } from '../../lib/api';
-import { Button, Card, EmptyState, Input, Loading, SectionTitle, Stars } from '../../components/ui';
-import ProductGrid from '../../components/ProductGrid';
-import { money } from '../../lib/checkout';
+import { deliveryMethodsFor, discountPercent, estimatedDeliveryDate, FREE_SHIPPING_THRESHOLD, money, shortDate } from '../../lib/checkout';
+import { WEB_STORE_URL } from '../../lib/config';
+import { openPage } from '../../lib/openLink';
+import { fullPhoto } from '../../lib/productImage';
 import { colors, radius } from '../../lib/theme';
+import { SizePicker } from '../../components/AddSheet';
+import { ProductRail } from '../../components/ProductGrid';
+import { BottomBar, Button, EmptyState, ErrorState, Heading, Input, LinkText, Price, Quantity, Sheet, Skeleton, SlowNote, Stars, T } from '../../components/ui';
 
-// Product page: photos, sizes, add to cart, details, reviews, questions,
-// "frequently bought together" and related products.
+// Product page: photos, size, quantity, add to bag, details, reviews,
+// questions and similar products.
 export default function ProductScreen() {
     const { id } = useLocalSearchParams();
+    return <Product key={id} id={id} />;
+}
+
+function Product({ id }) {
     const router = useRouter();
     const { width } = useWindowDimensions();
-    const { products, user, addToCart, isWishlisted, toggleWishlist, showToast } = useShop();
+    const { user, products, settings, returnDays, addToCart, isWishlisted, toggleWishlist, showToast } = useShop();
 
-    const [product, setProduct] = useState(null);
-    const [error, setError] = useState('');
-    const [imageIndex, setImageIndex] = useState(0);
+    const [fetched, setFetched] = useState(null);
+    const [failed, setFailed] = useState('');
+    const [photo, setPhoto] = useState(0);
     const [size, setSize] = useState('');
-    const [adding, setAdding] = useState(false);
-    const [reviews, setReviews] = useState({ reviews: [], averageRating: 0, reviewCount: 0 });
-    const [questions, setQuestions] = useState([]);
+    const [missing, setMissing] = useState(false);
+    const [quantity, setQuantity] = useState(1);
+    const [busy, setBusy] = useState('');
+    const [chart, setChart] = useState(false);
     const [together, setTogether] = useState([]);
-    const [tab, setTab] = useState('details');
 
+    // The list may be a few minutes old, so ask for the current price and stock.
+    const load = () => svc.fetchProduct(id).then((p) => { setFetched(p); setFailed(''); }).catch((e) => setFailed(e.response?.status === 404 ? 'gone' : 'network'));
     useEffect(() => {
         let alive = true;
-        setProduct(null);
-        setError('');
-        setSize('');
-        setImageIndex(0);
-        svc.fetchProduct(id)
-            .then((p) => alive && setProduct(p))
-            .catch((e) => alive && setError(errorMessage(e, 'This product could not be loaded.')));
-        svc.fetchReviews(id).then((r) => alive && setReviews(r)).catch(() => {});
-        svc.fetchQuestions(id).then((q) => alive && setQuestions(q)).catch(() => {});
-        svc.fetchFrequentlyBoughtTogether(id).then((p) => alive && setTogether(p || [])).catch(() => {});
+        svc.fetchProduct(id).then((p) => { if (alive) setFetched(p); }).catch((e) => { if (alive) setFailed(e.response?.status === 404 ? 'gone' : 'network'); });
+        svc.fetchFrequentlyBoughtTogether(id).then((list) => { if (alive) setTogether(list || []); }).catch(() => {});
         return () => { alive = false; };
     }, [id]);
 
-    if (error) return <EmptyState icon="alert-circle-outline" title="Product not found" message={error} actionTitle="Back to shop" onAction={() => router.replace('/shop')} />;
-    if (!product) return <Loading />;
+    const product = fetched || products.find((p) => p.id === id);
+    const photoHeight = Math.min(width * 1.2, 640);
 
-    const images = Array.isArray(product.images) ? product.images : [];
-    const sizes = Array.isArray(product.sizes) ? product.sizes : [];
+    if (failed === 'gone') return <EmptyState icon="shirt-outline" title="This one is no longer sold" message="There is more to look at in the shop." actionTitle="See all clothes" onAction={() => router.replace('/shop')} />;
+    if (!product && failed) return <ErrorState message="Check your internet and try again." onRetry={load} />;
+    if (!product) return <View style={{ flex: 1, backgroundColor: colors.white }}><Skeleton style={{ height: photoHeight }} /><View style={{ padding: 16, gap: 12 }}><Skeleton style={{ height: 24, width: '80%' }} /><Skeleton style={{ height: 24, width: '35%' }} /></View><SlowNote /></View>;
+
+    const images = product.images?.length ? product.images : [null];
+    const chosen = size || (product.sizes?.length === 1 ? product.sizes[0] : '');
     const saved = isWishlisted(product.id);
-    const outOfStock = product.stock !== undefined && product.stock <= 0;
-    const hasSale = product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price);
-    const related = products.filter((p) => p.id !== product.id && p.category === product.category && p.subCategory === product.subCategory).slice(0, 4);
-
-    const onAdd = async () => {
-        if (!size) {
-            showToast('Please pick a size first', 'error');
-            return;
-        }
-        if (!user) {
-            router.push('/login');
-            return;
-        }
-        setAdding(true);
-        await addToCart(product.id, size);
-        setAdding(false);
-    };
-
-    const onHeart = async () => {
-        const ok = await toggleWishlist(product.id);
-        if (!ok) router.push('/login');
-    };
-
+    const soldOut = product.stock === 0;
+    const off = discountPercent(product);
+    const freeOver = settings?.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD;
+    const related = products.filter((p) => p.id !== product.id && p.category === product.category && p.stock !== 0)
+        .sort((a, b) => Number(b.subCategory === product.subCategory) - Number(a.subCategory === product.subCategory)).slice(0, 8);
     const details = [
-        ['Fabric', product.fabric],
-        ['Composition', product.fabricComposition],
-        ['Pattern', product.pattern],
-        ['Colour', product.color],
-        ['Occasion', product.occasion],
-        ['Collection', product.collectionName],
-        ['GSM', product.gsm],
-        ['Dimensions', product.dimensions],
-        ['SKU', product.sku],
+        ['Fabric', product.fabric], ['Made of', product.fabricComposition], ['Weight', product.gsm ? `${product.gsm} GSM` : ''], ['Pattern', product.pattern],
+        ['Colour', product.color], ['Good for', product.occasion], ['Measurements', product.dimensions], ['Item code', product.sku],
     ].filter(([, v]) => v);
 
+    const add = async (then) => {
+        if (!chosen) { setMissing(true); showToast('Choose a size first', 'error'); return; }
+        setBusy(then);
+        const added = await addToCart(product, chosen, quantity);
+        setBusy('');
+        if (!added) return;
+        if (then === 'buy') router.push(user ? '/checkout' : '/cart');
+        else showToast('Added to your bag. Tap to open it', 'success', '/cart');
+    };
+
     return (
-        <>
+        <View style={{ flex: 1, backgroundColor: colors.white }}>
             <Stack.Screen
                 options={{
-                    title: '',
                     headerRight: () => (
-                        <Pressable onPress={onHeart} hitSlop={10}>
-                            <Ionicons name={saved ? 'heart' : 'heart-outline'} size={24} color={saved ? colors.danger : colors.ink} />
-                        </Pressable>
+                        <View style={{ flexDirection: 'row', gap: 18, paddingHorizontal: 4 }}>
+                            <Pressable onPress={() => Share.share({ message: `${product.name}\n${WEB_STORE_URL}/product/${product.id}` }).catch(() => {})} hitSlop={10} accessibilityLabel="Share"><Ionicons name="share-social-outline" size={23} color={colors.ink} /></Pressable>
+                            <Pressable onPress={() => toggleWishlist(product)} hitSlop={10} accessibilityLabel={saved ? 'Remove from saved' : 'Save'}><Ionicons name={saved ? 'heart' : 'heart-outline'} size={24} color={saved ? colors.madder : colors.ink} /></Pressable>
+                        </View>
                     ),
                 }}
             />
-            <ScrollView style={{ backgroundColor: colors.paper }} keyboardShouldPersistTaps="handled">
-                <ScrollView
-                    horizontal
-                    pagingEnabled
-                    showsHorizontalScrollIndicator={false}
-                    onMomentumScrollEnd={(e) => setImageIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
-                >
-                    {(images.length ? images : [null]).map((uri, i) => (
-                        <Image key={i} source={uri} style={{ width, height: width * 1.2, backgroundColor: colors.faint }} contentFit="cover" transition={150} />
-                    ))}
-                </ScrollView>
-                {images.length > 1 && (
-                    <View style={styles.dots}>
-                        {images.map((_, i) => <View key={i} style={[styles.dot, i === imageIndex && styles.dotOn]} />)}
-                    </View>
-                )}
-
-                <View style={{ padding: 16 }}>
-                    <Text style={styles.category}>{[product.category, product.subCategory].filter(Boolean).join(' · ')}</Text>
-                    <Text style={styles.name}>{product.name}</Text>
-                    {reviews.reviewCount > 0 && (
-                        <View style={styles.ratingRow}>
-                            <Stars rating={reviews.averageRating} />
-                            <Text style={styles.muted}> {reviews.averageRating} ({reviews.reviewCount} reviews)</Text>
-                        </View>
-                    )}
-                    <View style={styles.priceRow}>
-                        <Text style={styles.price}>{money(product.price)}</Text>
-                        {hasSale && <Text style={styles.compare}>{money(product.compareAtPrice)}</Text>}
-                        {hasSale && (
-                            <Text style={styles.save}>
-                                {Math.round((1 - Number(product.price) / Number(product.compareAtPrice)) * 100)}% off
-                            </Text>
-                        )}
-                    </View>
-
-                    <Text style={styles.label}>Select size</Text>
-                    <View style={styles.sizes}>
-                        {sizes.map((s) => (
-                            <Pressable key={s} onPress={() => setSize(s)} style={[styles.size, size === s && styles.sizeOn]}>
-                                <Text style={[styles.sizeText, size === s && { color: '#fff' }]}>{s}</Text>
-                            </Pressable>
-                        ))}
-                    </View>
-
-                    {outOfStock ? (
-                        <Button title="Out of stock" disabled style={{ marginTop: 16 }} />
-                    ) : (
-                        <Button title="Add to cart" icon="bag-add-outline" onPress={onAdd} loading={adding} style={{ marginTop: 16 }} />
-                    )}
-                    {product.stock > 0 && product.stock <= 5 && <Text style={styles.lowStock}>Only {product.stock} left</Text>}
-
-                    <View style={styles.perks}>
-                        <Text style={styles.perk}>100% original product</Text>
-                        <Text style={styles.perk}>Cash on delivery available</Text>
-                        <Text style={styles.perk}>Easy return and exchange</Text>
-                    </View>
-
-                    <View style={styles.tabs}>
-                        {[['details', 'Details'], ['reviews', `Reviews (${reviews.reviewCount})`], ['questions', `Q&A (${questions.length})`]].map(([k, label]) => (
-                            <Pressable key={k} onPress={() => setTab(k)} style={[styles.tab, tab === k && styles.tabOn]}>
-                                <Text style={[styles.tabText, tab === k && { color: colors.ink, fontWeight: '700' }]}>{label}</Text>
-                            </Pressable>
-                        ))}
-                    </View>
-
-                    {tab === 'details' && (
-                        <View>
-                            <Text style={styles.body}>{product.description}</Text>
-                            {details.map(([k, v]) => (
-                                <View key={k} style={styles.detailRow}>
-                                    <Text style={styles.detailKey}>{k}</Text>
-                                    <Text style={styles.detailValue}>{String(v)}</Text>
-                                </View>
-                            ))}
-                            {!!product.careInstructions && (
-                                <>
-                                    <Text style={[styles.label, { marginTop: 12 }]}>Care</Text>
-                                    <Text style={styles.body}>{product.careInstructions}</Text>
-                                </>
-                            )}
-                        </View>
-                    )}
-                    {tab === 'reviews' && <Reviews productId={product.id} data={reviews} onSubmitted={() => svc.fetchReviews(product.id).then(setReviews)} />}
-                    {tab === 'questions' && <Questions productId={product.id} questions={questions} />}
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
+                <View>
+                    <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPhoto(Math.round(e.nativeEvent.contentOffset.x / width))}>
+                        {images.map((uri, i) => <Image key={uri || i} source={fullPhoto(uri)} style={{ width, height: photoHeight, backgroundColor: colors.cloth }} contentFit="cover" transition={150} />)}
+                    </ScrollView>
+                    {images.length > 1 && <View style={styles.dots}>{images.map((uri, i) => <View key={uri || i} style={[styles.dot, i === photo && { width: 22, opacity: 1 }]} />)}</View>}
                 </View>
 
-                {together.length > 0 && (
-                    <>
-                        <SectionTitle first="FREQUENTLY" second="BOUGHT TOGETHER" style={{ paddingHorizontal: 16, marginTop: 8 }} />
-                        <ProductGrid products={together} />
-                    </>
-                )}
-                {related.length > 0 && (
-                    <>
-                        <SectionTitle first="RELATED" second="PRODUCTS" style={{ paddingHorizontal: 16, marginTop: 8 }} />
-                        <ProductGrid products={related} />
-                    </>
-                )}
+                <View style={{ padding: 16 }}>
+                    <T w="semi" size={22}>{product.name}</T>
+                    {product.reviewCount > 0 && <View style={styles.row}><Stars rating={product.averageRating} size={16} /><T size={15} color={colors.muted}>{product.averageRating}, {product.reviewCount} {product.reviewCount === 1 ? 'review' : 'reviews'}</T></View>}
+                    <View style={[styles.row, { marginTop: 6, alignItems: 'baseline' }]}><Price product={product} size={24} />{off > 0 && <T w="semi" color={colors.madderDark}>{off}% off</T>}</View>
+                    {soldOut ? <T w="semi" color={colors.madderDark}>Sold out. Save it and check back later.</T>
+                        : product.stock <= 5 ? <T w="semi" color={colors.madderDark}>Only {product.stock} left</T>
+                            : <T w="medium" color={colors.leaf}>In stock</T>}
+
+                    <View style={[styles.between, { marginTop: 22, marginBottom: 10 }]}>
+                        <T w="semi">Size</T>
+                        {product.sizeChart?.length > 0 && <LinkText title="Size chart" onPress={() => setChart(true)} />}
+                    </View>
+                    <SizePicker sizes={product.sizes} value={chosen} missing={missing} onChange={(s) => { setSize(s); setMissing(false); }} />
+                    {!soldOut && <View style={[styles.row, { marginTop: 18, gap: 16 }]}><T w="semi">Quantity</T><Quantity value={quantity} onChange={setQuantity} max={product.stock ?? 99} /></View>}
+
+                    <View style={styles.promise}>
+                        <Perk icon="car-outline" title={`Get it by ${estimatedDeliveryDate('STANDARD').split(' to ')[1]}`} note={product.price >= freeOver ? 'Free delivery' : `${money(deliveryMethodsFor(settings).STANDARD.fee)} delivery, free over ${money(freeOver)}`} />
+                        {settings?.paymentMethods?.cod !== false && <Perk icon="cash-outline" title="Cash on delivery" />}
+                        <Perk icon="refresh-outline" title={`Return or exchange within ${returnDays} days`} />
+                    </View>
+
+                    <Fold title="About this item" start><T>{product.description}</T></Fold>
+                    {details.length > 0 && <Fold title="Fabric and details">{details.map(([k, v]) => <View key={k} style={{ flexDirection: 'row', paddingVertical: 4 }}><T color={colors.muted} style={{ width: 120 }}>{k}</T><T style={{ flex: 1 }}>{String(v)}</T></View>)}</Fold>}
+                    {!!product.careInstructions && <Fold title="How to wash it"><T>{product.careInstructions}</T></Fold>}
+                    <Fold title="Returns and exchange"><T>{`If it doesn’t fit or isn’t right, ask for a return or another size from your order within ${returnDays} days. Keep the tags on and don’t wash it.`}</T><LinkText title="Read the full policy" onPress={() => openPage('/return-policy')} style={{ marginTop: 8 }} /></Fold>
+
+                    <Reviews productId={product.id} />
+                    <Questions productId={product.id} />
+                </View>
+                {together.length > 0 && <View style={{ marginTop: 20 }}><Heading title="Often bought together" style={{ paddingHorizontal: 16 }} /><ProductRail products={together} /></View>}
+                {related.length > 1 && <View style={{ marginTop: 36 }}><Heading title="More like this" style={{ paddingHorizontal: 16 }} /><ProductRail products={related} /></View>}
             </ScrollView>
-        </>
-    );
-}
-
-function Reviews({ productId, data, onSubmitted }) {
-    const router = useRouter();
-    const { user, showToast } = useShop();
-    const [rating, setRating] = useState(0);
-    const [comment, setComment] = useState('');
-    const [sending, setSending] = useState(false);
-
-    const submit = async () => {
-        if (!rating) return showToast('Pick a star rating first', 'error');
-        setSending(true);
-        try {
-            await svc.submitReview(productId, { rating, comment: comment.trim() || undefined });
-            showToast('Thanks for your review', 'success');
-            setRating(0);
-            setComment('');
-            onSubmitted();
-        } catch (e) {
-            showToast(errorMessage(e, 'Could not send your review'), 'error');
-        } finally {
-            setSending(false);
-        }
-    };
-
-    return (
-        <View>
-            {data.reviews.length === 0 && <Text style={styles.muted}>No reviews yet.</Text>}
-            {data.reviews.map((r) => (
-                <Card key={r.id} style={{ marginBottom: 10 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontWeight: '600', color: colors.ink }}>{r.authorName}</Text>
-                        <Stars rating={r.rating} size={12} />
-                    </View>
-                    {!!r.comment && <Text style={[styles.body, { marginTop: 6 }]}>{r.comment}</Text>}
-                </Card>
-            ))}
-            {user ? (
-                <Card style={{ marginTop: 6 }}>
-                    <Text style={styles.label}>Write a review</Text>
-                    <View style={{ flexDirection: 'row', marginBottom: 10 }}>
-                        {[1, 2, 3, 4, 5].map((n) => (
-                            <Pressable key={n} onPress={() => setRating(n)} hitSlop={4}>
-                                <Ionicons name={rating >= n ? 'star' : 'star-outline'} size={28} color={colors.accent} />
-                            </Pressable>
-                        ))}
-                    </View>
-                    <Input placeholder="What did you think? (optional)" value={comment} onChangeText={setComment} multiline style={{ marginBottom: 8 }} />
-                    <Text style={[styles.muted, { fontSize: 12, marginBottom: 8 }]}>Only customers who bought this item can review it.</Text>
-                    <Button title="Send review" onPress={submit} loading={sending} />
-                </Card>
-            ) : (
-                <Button title="Log in to write a review" variant="outline" onPress={() => router.push('/login')} style={{ marginTop: 6 }} />
-            )}
+            <BottomBar>
+                {soldOut ? <Button title="Sold out" disabled style={{ flex: 1 }} /> : (
+                    <>
+                        <Button title="Add to bag" variant="secondary" onPress={() => add('bag')} loading={busy === 'bag'} style={{ flex: 1 }} />
+                        <Button title="Buy now" onPress={() => add('buy')} loading={busy === 'buy'} style={{ flex: 1 }} />
+                    </>
+                )}
+            </BottomBar>
+            <Sheet open={chart} onClose={() => setChart(false)} title="Size chart">{product.sizeChart?.length > 0 && <SizeChart rows={product.sizeChart} />}</Sheet>
         </View>
     );
 }
 
-function Questions({ productId, questions }) {
-    const router = useRouter();
-    const { user, showToast } = useShop();
-    const [text, setText] = useState('');
-    const [sending, setSending] = useState(false);
+const Perk = ({ icon, title, note }) => <View style={{ flexDirection: 'row', gap: 12 }}><Ionicons name={icon} size={23} color={colors.indigo} /><View style={{ flex: 1 }}><T>{title}</T>{!!note && <T size={15} color={colors.muted}>{note}</T>}</View></View>;
 
-    const ask = async () => {
-        if (text.trim().length < 5) return showToast('Please write a bit more', 'error');
-        setSending(true);
+function Fold({ title, start = false, children }) {
+    const [open, setOpen] = useState(start);
+    return (
+        <View style={{ borderBottomWidth: 1, borderBottomColor: colors.line }}>
+            <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={[styles.between, { minHeight: 56 }]}><T w="semi">{title}</T><Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} /></Pressable>
+            {open && <View style={{ paddingBottom: 18 }}>{children}</View>}
+        </View>
+    );
+}
+
+function SizeChart({ rows }) {
+    const columns = Object.keys(rows[0]);
+    const line = (cells, head, key) => <View key={key} style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 11 }}>{cells.map((c, i) => <T key={i} w={head ? 'semi' : 'regular'} style={{ flex: 1 }}>{c}</T>)}</View>;
+    return <View>{line(columns.map((c) => c[0].toUpperCase() + c.slice(1)), true, 'head')}{rows.map((row, i) => line(columns.map((c) => row[c]), false, i))}<T size={14} color={colors.muted} style={{ marginTop: 12 }}>Measurements can differ by about an inch.</T></View>;
+}
+
+// Sends a review or a question, then tells the person how it went.
+function useSend() {
+    const { showToast } = useShop();
+    const [busy, setBusy] = useState(false);
+    const send = async (action, done, failed) => {
+        setBusy(true);
         try {
-            await svc.askQuestion(productId, text.trim());
-            showToast("Question sent. We'll email you when it's answered.", 'success');
-            setText('');
+            await action();
+            showToast(done, 'success');
+            return true;
         } catch (e) {
-            showToast(errorMessage(e, 'Could not send your question'), 'error');
+            showToast(errorMessage(e, failed), 'error');
+            return false;
         } finally {
-            setSending(false);
+            setBusy(false);
         }
+    };
+    return [send, busy];
+}
+
+function Reviews({ productId }) {
+    const router = useRouter();
+    const { user } = useShop();
+    const [data, setData] = useState(null);
+    const [open, setOpen] = useState(false);
+    const [rating, setRating] = useState(0);
+    const [comment, setComment] = useState('');
+    const [send, busy] = useSend();
+    const load = () => svc.fetchReviews(productId).then(setData).catch(() => {});
+    useEffect(() => { svc.fetchReviews(productId).then(setData).catch(() => {}); }, [productId]);
+
+    const submit = async () => {
+        const ok = await send(() => svc.submitReview(productId, { rating, comment: comment.trim() || undefined }), 'Thank you for your review', "Your review didn't send. Please try again.");
+        setOpen(false);
+        if (ok) { setRating(0); setComment(''); load(); }
     };
 
     return (
-        <View>
-            {questions.length === 0 && <Text style={styles.muted}>No answered questions yet.</Text>}
-            {questions.map((q) => (
-                <Card key={q.id} style={{ marginBottom: 10 }}>
-                    <Text style={{ fontWeight: '600', color: colors.ink }}>Q: {q.question}</Text>
-                    <Text style={[styles.body, { marginTop: 6 }]}>{q.answer ? `A: ${q.answer}` : 'Waiting for an answer'}</Text>
-                </Card>
-            ))}
-            {user ? (
-                <View style={{ marginTop: 6 }}>
-                    <Input placeholder="Ask about size, fabric, fit…" value={text} onChangeText={setText} multiline />
-                    <Button title="Ask a question" variant="outline" onPress={ask} loading={sending} />
+        <View style={{ marginTop: 34 }}>
+            <Heading title="Reviews" action={user ? 'Write a review' : 'Sign in to review'} onAction={() => (user ? setOpen(true) : router.push('/login'))} />
+            {!data?.reviews.length ? <T color={colors.muted}>No reviews yet. If you bought this, be the first to tell others about it.</T> : data.reviews.slice(0, 5).map((r) => (
+                <View key={r.id} style={styles.entry}>
+                    <View style={styles.between}><T w="semi">{r.authorName}</T><T size={14} color={colors.muted}>{shortDate(r.createdAt)}</T></View>
+                    <Stars rating={r.rating} />
+                    {!!r.comment && <T style={{ marginTop: 4 }}>{r.comment}</T>}
                 </View>
-            ) : (
-                <Button title="Log in to ask a question" variant="outline" onPress={() => router.push('/login')} style={{ marginTop: 6 }} />
-            )}
+            ))}
+            <Sheet open={open} onClose={() => setOpen(false)} title="Write a review" footer={<Button title="Post review" onPress={submit} loading={busy} disabled={!rating} />}>
+                <Stars rating={rating} size={34} onPick={setRating} />
+                <Input label="Tell others about it (optional)" value={comment} onChangeText={setComment} multiline maxLength={1000} style={{ marginTop: 18 }} hint="Only people who bought this can review it" />
+            </Sheet>
+        </View>
+    );
+}
+
+function Questions({ productId }) {
+    const router = useRouter();
+    const { user } = useShop();
+    const [list, setList] = useState([]);
+    const [open, setOpen] = useState(false);
+    const [text, setText] = useState('');
+    const [send, busy] = useSend();
+    useEffect(() => { svc.fetchQuestions(productId).then(setList).catch(() => {}); }, [productId]);
+
+    const ask = async () => {
+        const ok = await send(() => svc.askQuestion(productId, text.trim()), 'Question sent. The answer will show up here', "Your question didn't send. Please try again.");
+        setOpen(false);
+        if (ok) setText('');
+    };
+
+    return (
+        <View style={{ marginTop: 30 }}>
+            <Heading title="Questions" action={user ? 'Ask a question' : 'Sign in to ask'} onAction={() => (user ? setOpen(true) : router.push('/login'))} />
+            {!list.length ? <T color={colors.muted}>Want to know something about this? Ask us.</T> : list.slice(0, 5).map((q) => <View key={q.id} style={styles.entry}><T w="semi">{q.question}</T>{!!q.answer && <T>{q.answer}</T>}</View>)}
+            <Sheet open={open} onClose={() => setOpen(false)} title="Ask a question" footer={<Button title="Send question" onPress={ask} loading={busy} disabled={text.trim().length < 5} />}>
+                <Input label="Your question" value={text} onChangeText={setText} multiline maxLength={500} placeholder="Does the colour run in the wash?" />
+            </Sheet>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    dots: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
-    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border, marginHorizontal: 3 },
-    dotOn: { backgroundColor: colors.accent, width: 18 },
-    category: { fontSize: 12, color: colors.accentDark, letterSpacing: 1, textTransform: 'uppercase' },
-    name: { fontSize: 22, fontWeight: '700', color: colors.ink, marginTop: 4 },
-    ratingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-    muted: { color: colors.muted, fontSize: 13 },
-    priceRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
-    price: { fontSize: 24, fontWeight: '700', color: colors.ink },
-    compare: { fontSize: 15, color: colors.muted, textDecorationLine: 'line-through', marginLeft: 10 },
-    save: { fontSize: 13, color: colors.success, fontWeight: '600', marginLeft: 10 },
-    label: { fontSize: 14, fontWeight: '600', color: colors.ink, marginTop: 18, marginBottom: 8 },
-    sizes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    size: { minWidth: 48, height: 44, paddingHorizontal: 12, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-    sizeOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-    sizeText: { fontSize: 14, color: colors.ink, fontWeight: '500' },
-    lowStock: { color: colors.danger, fontSize: 12, marginTop: 8 },
-    perks: { marginTop: 16, gap: 4 },
-    perk: { fontSize: 12, color: colors.muted },
-    tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: 22, marginBottom: 14 },
-    tab: { paddingVertical: 10, marginRight: 18 },
-    tabOn: { borderBottomWidth: 2, borderBottomColor: colors.accent },
-    tabText: { color: colors.muted, fontSize: 14 },
-    body: { fontSize: 14, color: colors.ink, lineHeight: 21 },
-    detailRow: { flexDirection: 'row', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.faint },
-    detailKey: { width: 110, color: colors.muted, fontSize: 13 },
-    detailValue: { flex: 1, color: colors.ink, fontSize: 13 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+    between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    dots: { position: 'absolute', bottom: 14, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6 },
+    dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.indigo, opacity: 0.35 },
+    promise: { backgroundColor: colors.cloth, borderRadius: radius.photo, padding: 16, gap: 12, marginTop: 24, marginBottom: 6 },
+    entry: { paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 3 },
 });

@@ -1,26 +1,31 @@
-// The same colours as the web store (client/tailwind.config.js).
+// The look of the app: the same colours and letters as the web store
+// (client/tailwind.config.js).
 export const colors = {
-    ink: '#0F172A',
-    paper: '#FAF9F6',
+    indigo: '#262C7C', // buttons, links, anything you can tap
+    indigoSoft: '#EEF0FA',
+    madder: '#D8383F', // sale prices and warnings
+    madderDark: '#B4262D',
+    madderSoft: '#FCEDEE',
+    turmeric: '#F6B42C', // highlights and stars
+    turmericSoft: '#FFF6E3',
+    leaf: '#0E7453', // done, free, in stock
+    leafSoft: '#E5F4EE',
+    ink: '#171A3D', // text
+    muted: '#5C6080', // quieter text
+    line: '#E3E5F0',
+    cloth: '#F4F5FA', // light panels and photo backgrounds
     white: '#FFFFFF',
-    navy: '#182238',
-    navyLight: '#3E5273',
-    accent: '#C9A24B',
-    accentDark: '#AD8638',
-    accentSoft: '#FAF5E7',
-    border: '#E5E7EB',
-    muted: '#6B7280',
-    faint: '#F3F4F6',
-    danger: '#DC2626',
-    success: '#16A34A',
 };
 
-export const radius = { sm: 8, md: 12, lg: 16, xl: 20 };
-
-export const shadow = {
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+// The font files are in assets/fonts and are put into the app by the
+// "expo-font" part of app.json. Each thickness is its own font, so use these
+// names and never "fontWeight".
+export const fonts = {
+    regular: 'AnekLatin-Regular',
+    medium: 'AnekLatin-Medium',
+    semi: 'AnekLatin-SemiBold',
+    bold: 'AnekLatin-Bold',
+    display: 'AnekLatin-Display', // wide letters, for big headings
 };
+
+export const radius = { photo: 4, button: 10, sheet: 20 };

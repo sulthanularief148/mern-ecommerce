@@ -1,70 +1,51 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useShop } from '../context/ShopContext';
+import { useAddSheet } from './AddSheet';
+import { discountPercent } from '../lib/checkout';
+import { listPhoto } from '../lib/productImage';
 import { colors, radius } from '../lib/theme';
-import { money } from '../lib/checkout';
-import { listingImage } from '../lib/productImage';
-import { Stars } from './ui';
+import { Price, Stars, T } from './ui';
 
-// One product tile in a grid: photo, name, price and a heart button.
-export default function ProductCard({ product, width }) {
+// One product: photo, heart, a plus button to choose a size, name and price.
+function ProductCard({ product, width }) {
     const router = useRouter();
     const { isWishlisted, toggleWishlist } = useShop();
-    const image = listingImage(product.images?.[0]);
+    const openAddSheet = useAddSheet();
     const saved = isWishlisted(product.id);
-    const hasSale = product.compareAtPrice && Number(product.compareAtPrice) > Number(product.price);
-
-    const onHeart = async () => {
-        const ok = await toggleWishlist(product.id);
-        if (!ok) router.push('/login');
-    };
+    const off = discountPercent(product);
+    const soldOut = product.stock === 0;
 
     return (
-        <Pressable style={[styles.card, { width }]} onPress={() => router.push(`/product/${product.id}`)}>
-            <View>
-                <Image source={image} style={[styles.image, { height: width * 1.25 }]} contentFit="cover" transition={150} />
-                <Pressable onPress={onHeart} hitSlop={8} style={styles.heart}>
-                    <Ionicons name={saved ? 'heart' : 'heart-outline'} size={18} color={saved ? colors.danger : colors.ink} />
+        <View style={{ width }}>
+            <Pressable onPress={() => router.push(`/product/${product.id}`)} accessibilityRole="link" accessibilityLabel={product.name}>
+                <Image source={listPhoto(product.images?.[0])} style={[styles.photo, { height: width * 1.25 }, soldOut && { opacity: 0.5 }]} contentFit="cover" transition={150} recyclingKey={product.id} />
+                {(soldOut || off > 0) && <View style={[styles.flag, soldOut && { backgroundColor: colors.ink }]}><T w="semi" size={14} color={colors.white}>{soldOut ? 'Sold out' : `${off}% off`}</T></View>}
+                <T size={15} numberOfLines={2} style={{ marginTop: 9 }}>{product.name}</T>
+                <View style={{ marginTop: 2 }}><Price product={product} /></View>
+                {product.reviewCount > 0 && <View style={styles.rating}><Stars rating={product.averageRating} size={13} /><T size={14} color={colors.muted}>{product.reviewCount}</T></View>}
+                {product.stock > 0 && product.stock <= 5 && <T w="medium" size={14} color={colors.madderDark}>Only {product.stock} left</T>}
+            </Pressable>
+            <Pressable onPress={() => toggleWishlist(product)} hitSlop={6} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save'} style={[styles.round, { top: 8 }]}>
+                <Ionicons name={saved ? 'heart' : 'heart-outline'} size={20} color={saved ? colors.madder : colors.ink} />
+            </Pressable>
+            {!soldOut && (
+                <Pressable onPress={() => openAddSheet(product)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Add ${product.name} to bag`} style={[styles.round, { top: width * 1.25 - 46, backgroundColor: colors.indigo }]}>
+                    <Ionicons name="add" size={22} color={colors.white} />
                 </Pressable>
-                {product.bestseller && (
-                    <View style={styles.badge}>
-                        <Text style={styles.badgeText}>BESTSELLER</Text>
-                    </View>
-                )}
-            </View>
-            <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
-            {product.reviewCount > 0 && (
-                <View style={styles.ratingRow}>
-                    <Stars rating={product.averageRating} size={11} />
-                    <Text style={styles.ratingText}>({product.reviewCount})</Text>
-                </View>
             )}
-            <View style={styles.priceRow}>
-                <Text style={styles.price}>{money(product.price)}</Text>
-                {hasSale && <Text style={styles.compare}>{money(product.compareAtPrice)}</Text>}
-            </View>
-        </Pressable>
+        </View>
     );
 }
 
+export default memo(ProductCard);
+
 const styles = StyleSheet.create({
-    card: { marginBottom: 18 },
-    image: { width: '100%', borderRadius: radius.md, backgroundColor: colors.faint },
-    heart: {
-        position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16,
-        backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center',
-    },
-    badge: {
-        position: 'absolute', top: 8, left: 8, backgroundColor: colors.accent,
-        paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6,
-    },
-    badgeText: { color: '#fff', fontSize: 9, fontWeight: '700', letterSpacing: 0.6 },
-    name: { marginTop: 8, fontSize: 13, color: colors.ink, lineHeight: 18 },
-    ratingRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-    ratingText: { fontSize: 11, color: colors.muted, marginLeft: 4 },
-    priceRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-    price: { fontSize: 14, fontWeight: '700', color: colors.ink },
-    compare: { fontSize: 12, color: colors.muted, textDecorationLine: 'line-through', marginLeft: 6 },
+    photo: { width: '100%', borderRadius: radius.photo, backgroundColor: colors.cloth },
+    flag: { position: 'absolute', left: 0, top: 12, backgroundColor: colors.madder, paddingHorizontal: 9, paddingVertical: 3 },
+    round: { position: 'absolute', right: 8, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.95)', alignItems: 'center', justifyContent: 'center' },
+    rating: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
 });

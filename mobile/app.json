@@ -3,20 +3,20 @@
     "name": "Webfarm's Wear",
     "slug": "webfarms-wear",
     "scheme": "webfarmswear",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.webfarm.wear",
-      "buildNumber": "1"
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.webfarm.wear",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#182238",
+        "backgroundColor": "#262C7C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -29,7 +29,27 @@
       "expo-router",
       "expo-image",
       "expo-web-browser",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/AnekLatin-Regular.ttf",
+            "./assets/fonts/AnekLatin-Medium.ttf",
+            "./assets/fonts/AnekLatin-SemiBold.ttf",
+            "./assets/fonts/AnekLatin-Bold.ttf",
+            "./assets/fonts/AnekLatin-Display.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#262C7C",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ]
     ]
   }
 }

@@ -1,59 +1,43 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useShop } from '../context/ShopContext';
 import { errorMessage } from '../lib/api';
+import AuthScreen, { AuthError } from '../components/AuthScreen';
 import { Button, Input } from '../components/ui';
-import Logo from '../components/Logo';
-import { authStyles as styles } from '../components/authStyles';
+
+export const PASSWORD_HINT = 'At least 8 characters, with a capital letter, a small letter, a number and a symbol';
+export const strongPassword = (p) => p.length >= 8 && /[A-Z]/.test(p) && /[a-z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p);
 
 export default function RegisterScreen() {
     const router = useRouter();
-    const { register, showToast } = useShop();
+    const { register } = useShop();
     const [form, setForm] = useState({ name: '', email: '', password: '', referralCode: '' });
-    const [loading, setLoading] = useState(false);
+    const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+    const bind = (key) => ({ value: form[key], onChangeText: (v) => setForm((f) => ({ ...f, [key]: v })) });
 
-    const onSubmit = async () => {
+    const submit = async () => {
+        if (!strongPassword(form.password)) { setError(`Choose a stronger password. ${PASSWORD_HINT}.`); return; }
         setError('');
-        if (!form.name.trim() || !form.email.trim() || !form.password) {
-            setError('Please fill in your name, email and password.');
-            return;
-        }
-        if (form.password.length < 8) {
-            setError('Your password needs at least 8 characters.');
-            return;
-        }
-        setLoading(true);
+        setBusy(true);
         try {
-            await register({ ...form, name: form.name.trim(), email: form.email.trim(), referralCode: form.referralCode.trim() });
-            showToast('Your account is ready', 'success');
-            router.back();
+            await register({ name: form.name.trim(), email: form.email.trim(), password: form.password, referralCode: form.referralCode.trim() });
+            if (router.canGoBack()) router.back(); else router.replace('/');
         } catch (e) {
-            setError(errorMessage(e, 'Could not create your account.'));
-        } finally {
-            setLoading(false);
+            setError(errorMessage(e, "We couldn't create your account. Please try again."));
+            setBusy(false);
         }
     };
 
     return (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-                <Logo />
-                <Text style={styles.title}>Create your account</Text>
-                <Text style={styles.sub}>Shop faster, track orders and earn points.</Text>
-                <Input label="Full name" value={form.name} onChangeText={set('name')} autoComplete="name" />
-                <Input label="Email" value={form.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-                <Input label="Password" value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password" textContentType="newPassword" />
-                <Text style={[styles.sub, { marginTop: -6, fontSize: 12 }]}>At least 8 characters, with a capital letter, a small letter, a number and a symbol.</Text>
-                <Input label="Referral code (optional)" value={form.referralCode} onChangeText={set('referralCode')} autoCapitalize="characters" />
-                {!!error && <Text style={styles.error}>{error}</Text>}
-                <Button title="Create account" onPress={onSubmit} loading={loading} style={{ marginTop: 8 }} />
-                <Pressable onPress={() => router.replace('/login')} style={{ marginTop: 24 }}>
-                    <Text style={styles.sub}>Already have an account? <Text style={styles.link}>Log in</Text></Text>
-                </Pressable>
-            </ScrollView>
-        </KeyboardAvoidingView>
+        <AuthScreen title="Create your account" text="Check out faster, follow your orders and collect points.">
+            <AuthError message={error} />
+            <Input label="Your name" autoComplete="name" {...bind('name')} />
+            <Input label="Email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" {...bind('email')} />
+            <Input label="Password" secureTextEntry autoComplete="new-password" textContentType="newPassword" hint={PASSWORD_HINT} {...bind('password')} />
+            <Input label="Invite code (optional)" autoCapitalize="characters" autoCorrect={false} {...bind('referralCode')} />
+            <Button title="Create account" onPress={submit} loading={busy} disabled={!form.name.trim() || !form.email.trim() || !form.password} />
+            <Button title="I already have an account" variant="quiet" onPress={() => router.replace('/login')} />
+        </AuthScreen>
     );
 }

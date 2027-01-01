@@ -1,76 +1,44 @@
-import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { fetchMyOrders } from '../../lib/services';
-import { errorMessage } from '../../lib/api';
+import { useLoad } from '../../lib/useLoad';
 import { useShop } from '../../context/ShopContext';
-import OrderTracker from '../../components/OrderTracker';
-import { EmptyState, Loading } from '../../components/ui';
-import { money, statusLabel } from '../../lib/checkout';
-import { colors, radius } from '../../lib/theme';
+import { money, shortDate, statusLabel } from '../../lib/checkout';
+import { colors } from '../../lib/theme';
+import Thumb from '../../components/Thumb';
+import { EmptyState, ErrorState, Loading, T, Tag } from '../../components/ui';
+
+export const statusTone = (status) => ({ DELIVERED: 'good', CANCELLED: 'bad' }[status] || 'plain');
 
 export default function OrdersScreen() {
     const router = useRouter();
-    const { user } = useShop();
-    const [orders, setOrders] = useState(null);
-    const [error, setError] = useState('');
-    const [refreshing, setRefreshing] = useState(false);
+    const { user, authReady } = useShop();
+    const { data: orders, error, reload } = useLoad(fetchMyOrders, Boolean(user));
 
-    const load = useCallback(async () => {
-        try {
-            setError('');
-            setOrders(await fetchMyOrders());
-        } catch (e) {
-            setError(errorMessage(e, 'Could not load your orders.'));
-            setOrders((o) => o || []);
-        }
-    }, []);
-
-    useFocusEffect(useCallback(() => { if (user) load(); }, [user, load]));
-
-    if (!user) return <EmptyState icon="receipt-outline" title="Log in to see your orders" actionTitle="Log in" onAction={() => router.push('/login')} />;
+    if (authReady && !user) return <EmptyState icon="cube-outline" title="Sign in to see your orders" actionTitle="Sign in" onAction={() => router.push('/login')} />;
+    if (error && !orders) return <ErrorState message={error} onRetry={reload} />;
     if (!orders) return <Loading />;
-    if (error && orders.length === 0) return <EmptyState icon="cloud-offline-outline" title="Couldn't load orders" message={error} actionTitle="Try again" onAction={load} />;
-    if (orders.length === 0) return <EmptyState icon="receipt-outline" title="No orders yet" message="Your orders will show up here." actionTitle="Start shopping" onAction={() => router.replace('/shop')} />;
+    if (!orders.length) return <EmptyState icon="cube-outline" title="No orders yet" message="When you buy something, you can follow it here." actionTitle="Start shopping" onAction={() => router.replace('/shop')} />;
 
     return (
-        <ScrollView
-            style={{ backgroundColor: colors.paper }}
-            contentContainerStyle={{ padding: 16 }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.accent} />}
-        >
-            {orders.map((order) => (
-                <Pressable key={order.id} style={styles.card} onPress={() => router.push(`/orders/${order.id}`)}>
-                    <View style={styles.head}>
-                        <Text style={styles.id}>#{order.id.slice(0, 8).toUpperCase()}</Text>
-                        <Text style={[styles.status, order.status === 'CANCELLED' && { color: colors.danger }]}>{statusLabel(order.status)}</Text>
-                    </View>
-                    <Text style={styles.meta}>
-                        {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                        {' · '}{order.paymentMethod}{order.payment ? ' · Paid' : ' · Not paid yet'}
-                    </Text>
-                    <View style={styles.thumbs}>
-                        {order.items.slice(0, 4).map((item) => (
-                            <Image key={item.id} source={item.product?.images?.[0]} style={styles.thumb} contentFit="cover" />
-                        ))}
-                        {order.items.length > 4 && <Text style={styles.meta}>+{order.items.length - 4}</Text>}
-                        <Text style={styles.total}>{money(order.amount)}</Text>
-                    </View>
-                    <OrderTracker status={order.status} />
-                </Pressable>
-            ))}
+        <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} colors={[colors.indigo]} />}>
+            {orders.map((order) => {
+                const pieces = order.items.reduce((n, i) => n + i.quantity, 0);
+                return (
+                    <Pressable key={order.id} onPress={() => router.push(`/orders/${order.id}`)} style={({ pressed }) => [styles.order, pressed && { opacity: 0.6 }]}>
+                        <View style={styles.head}><Tag title={statusLabel(order.status)} tone={statusTone(order.status)} /><T size={15} color={colors.muted}>{shortDate(order.createdAt)}</T></View>
+                        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+                            <View style={{ flexDirection: 'row', gap: 4 }}>{order.items.slice(0, 2).map((i) => <Thumb key={i.id} src={i.product?.images?.[0]} width={58} />)}</View>
+                            <View style={{ flex: 1 }}><T w="medium" numberOfLines={2}>{order.items[0]?.name}{order.items.length > 1 ? ` and ${order.items.length - 1} more` : ''}</T><T size={15} color={colors.muted}>{money(order.amount)} for {pieces} {pieces === 1 ? 'item' : 'items'}</T></View>
+                        </View>
+                    </Pressable>
+                );
+            })}
         </ScrollView>
     );
 }
 
 const styles = StyleSheet.create({
-    card: { backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 12 },
-    head: { flexDirection: 'row', justifyContent: 'space-between' },
-    id: { fontWeight: '700', color: colors.ink, fontSize: 15 },
-    status: { color: colors.accentDark, fontWeight: '600', fontSize: 13 },
-    meta: { color: colors.muted, fontSize: 12, marginTop: 4 },
-    thumbs: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 6 },
-    thumb: { width: 44, height: 54, borderRadius: 6, backgroundColor: colors.faint },
-    total: { marginLeft: 'auto', fontWeight: '700', color: colors.ink, fontSize: 15 },
+    order: { paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 12 },
+    head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

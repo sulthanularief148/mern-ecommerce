@@ -1,41 +1,43 @@
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { useShop } from '../context/ShopContext';
 import { submitContactForm } from '../lib/services';
 import { errorMessage } from '../lib/api';
-import { Button, Card, Input } from '../components/ui';
 import { colors } from '../lib/theme';
+import { Button, Input, MenuRow, T } from '../components/ui';
 
 export default function ContactScreen() {
-    const { user, showToast } = useShop();
+    const { user, settings, showToast } = useShop();
     const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', message: '' });
-    const [sending, setSending] = useState(false);
-    const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+    const [busy, setBusy] = useState(false);
+    const bind = (key) => ({ value: form[key], onChangeText: (v) => setForm((f) => ({ ...f, [key]: v })) });
+    const open = (url) => Linking.openURL(url).catch(() => showToast("That didn't open on this phone", 'error'));
 
     const send = async () => {
-        if (!form.name.trim() || !form.email.trim() || form.message.trim().length < 10) {
-            return showToast('Please add your name, email and a short message', 'error');
-        }
-        setSending(true);
+        setBusy(true);
         try {
-            showToast(await submitContactForm({ name: form.name.trim(), email: form.email.trim(), message: form.message.trim() }), 'success');
+            await submitContactForm({ name: form.name.trim(), email: form.email.trim(), message: form.message.trim() });
             setForm((f) => ({ ...f, message: '' }));
+            showToast('Message sent. We will write back soon', 'success');
         } catch (e) {
-            showToast(errorMessage(e, 'Could not send your message'), 'error');
-        } finally {
-            setSending(false);
+            showToast(errorMessage(e, "Your message didn't send. Please try again."), 'error');
         }
+        setBusy(false);
     };
 
+    const { supportPhone: phone, supportEmail: email, address } = settings || {};
     return (
-        <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-            <Text style={{ fontSize: 14, color: colors.muted, marginBottom: 12 }}>Questions about an order or a product? Send us a message.</Text>
-            <Card>
-                <Input label="Name" value={form.name} onChangeText={set('name')} />
-                <Input label="Email" value={form.email} onChangeText={set('email')} autoCapitalize="none" keyboardType="email-address" />
-                <Input label="Message" value={form.message} onChangeText={set('message')} multiline style={{ marginBottom: 12 }} />
-                <Button title="Send message" onPress={send} loading={sending} />
-            </Card>
+        <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            {!!phone && <MenuRow icon="call-outline" title={phone} note="Call us" onPress={() => open(`tel:${phone.replace(/[^\d+]/g, '')}`)} />}
+            {!!email && <MenuRow icon="mail-outline" title={email} note="Email us" onPress={() => open(`mailto:${email}`)} />}
+            {!!address && <MenuRow icon="location-outline" title={address} note="Open in maps" onPress={() => open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`)} last />}
+            <View style={{ gap: 14, marginTop: 26 }}>
+                <T w="semi" size={19}>Send a message</T>
+                <Input label="Your name" {...bind('name')} />
+                <Input label="Email" autoCapitalize="none" keyboardType="email-address" {...bind('email')} />
+                <Input label="How can we help?" multiline maxLength={2000} placeholder="If it's about an order, add the order number" {...bind('message')} />
+                <Button title="Send message" onPress={send} loading={busy} disabled={!form.name.trim() || !form.email.trim() || form.message.trim().length < 10} />
+            </View>
         </ScrollView>
     );
 }

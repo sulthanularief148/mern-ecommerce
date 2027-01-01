@@ -1,55 +1,38 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useShop } from '../context/ShopContext';
 import { errorMessage } from '../lib/api';
-import { Button, Input } from '../components/ui';
-import Logo from '../components/Logo';
-import { authStyles as styles } from '../components/authStyles';
+import AuthScreen, { AuthError } from '../components/AuthScreen';
+import { Button, Input, LinkText } from '../components/ui';
 
 export default function LoginScreen() {
     const router = useRouter();
-    const { login, showToast } = useShop();
+    const { login } = useShop();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [loading, setLoading] = useState(false);
+    const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
 
-    const onSubmit = async () => {
+    const submit = async () => {
         setError('');
-        if (!email.trim() || !password) {
-            setError('Please enter your email and password.');
-            return;
-        }
-        setLoading(true);
+        setBusy(true);
         try {
-            const user = await login({ email: email.trim(), password });
-            showToast(`Welcome back, ${user.name?.split(' ')[0] || ''}`, 'success');
-            router.back();
+            await login({ email: email.trim(), password });
+            if (router.canGoBack()) router.back(); else router.replace('/');
         } catch (e) {
-            setError(errorMessage(e, 'Could not log you in.'));
-        } finally {
-            setLoading(false);
+            setError(errorMessage(e, "We couldn't sign you in. Please try again."));
+            setBusy(false);
         }
     };
 
     return (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-                <Logo />
-                <Text style={styles.title}>Welcome back</Text>
-                <Text style={styles.sub}>{"Log in to your Webfarm's Wear account."}</Text>
-                <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
-                <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={onSubmit} />
-                {!!error && <Text style={styles.error}>{error}</Text>}
-                <Button title="Log in" onPress={onSubmit} loading={loading} style={{ marginTop: 8 }} />
-                <Pressable onPress={() => router.push('/forgot-password')} style={{ marginTop: 16 }}>
-                    <Text style={styles.link}>Forgot your password?</Text>
-                </Pressable>
-                <Pressable onPress={() => router.replace('/register')} style={{ marginTop: 24 }}>
-                    <Text style={styles.sub}>New here? <Text style={styles.link}>Create an account</Text></Text>
-                </Pressable>
-            </ScrollView>
-        </KeyboardAvoidingView>
+        <AuthScreen title="Welcome back" text="Sign in to follow your orders and save clothes.">
+            <AuthError message={error} />
+            <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
+            <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={submit} />
+            <Button title="Sign in" onPress={submit} loading={busy} disabled={!email.trim() || !password} />
+            <LinkText title="I forgot my password" onPress={() => router.push('/forgot-password')} style={{ paddingVertical: 6 }} />
+            <Button title="Create a new account" variant="quiet" onPress={() => router.replace('/register')} />
+        </AuthScreen>
     );
 }

@@ -1,29 +1,18 @@
-import { useEffect } from 'react';
-import { ScrollView } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useCallback } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useShop } from '../../context/ShopContext';
-import ProductGrid from '../../components/ProductGrid';
-import { EmptyState } from '../../components/ui';
-import { colors } from '../../lib/theme';
+import { ProductList } from '../../components/ProductGrid';
+import { EmptyState, Loading } from '../../components/ui';
 
-export default function WishlistScreen() {
+export default function SavedScreen() {
     const router = useRouter();
-    const { user, wishlist, loadWishlist } = useShop();
+    const { user, bagReady, wishlist, loadWishlist, products } = useShop();
+    useFocusEffect(useCallback(() => { if (user) loadWishlist(); }, [user, loadWishlist]));
 
-    useEffect(() => {
-        if (user) loadWishlist();
-    }, [user, loadWishlist]);
-
-    if (!user) {
-        return <EmptyState icon="heart-outline" title="Save what you love" message="Log in to keep a wishlist." actionTitle="Log in" onAction={() => router.push('/login')} />;
-    }
-    const products = wishlist.map((item) => item.product).filter(Boolean);
-    if (products.length === 0) {
-        return <EmptyState icon="heart-outline" title="Your wishlist is empty" message="Tap the heart on any product to save it here." actionTitle="Browse products" onAction={() => router.push('/shop')} />;
-    }
-    return (
-        <ScrollView style={{ backgroundColor: colors.paper }} contentContainerStyle={{ paddingTop: 16 }}>
-            <ProductGrid products={products.map((p) => ({ ...p, price: Number(p.price), compareAtPrice: p.compareAtPrice ? Number(p.compareAtPrice) : null }))} />
-        </ScrollView>
-    );
+    if (!bagReady) return <Loading rows={3} />;
+    if (!user) return <EmptyState icon="heart-outline" title="Save what you like" message="Sign in, tap the heart on anything you like, and find it here later." actionTitle="Sign in" onAction={() => router.push('/login')} />;
+    // The shop's list has the newest price and stock.
+    const saved = wishlist.map((i) => products.find((p) => p.id === i.productId) || i.product).filter(Boolean);
+    if (!saved.length) return <EmptyState icon="heart-outline" title="Nothing saved yet" message="Tap the heart on anything you like and it will be here." actionTitle="Look around" onAction={() => router.push('/shop')} />;
+    return <ProductList products={saved} style={{ paddingTop: 8 }} />;
 }

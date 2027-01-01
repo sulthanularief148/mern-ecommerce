@@ -5,8 +5,8 @@ export const FREE_SHIPPING_THRESHOLD = 999;
 export const TAX_RATE = 0.05;
 
 export const DELIVERY_METHODS = {
-    STANDARD: { label: 'Standard Delivery', fee: 49, etaDays: [4, 6] },
-    EXPRESS: { label: 'Express Delivery', fee: 149, etaDays: [1, 2] },
+    STANDARD: { label: 'Standard delivery', fee: 49, etaDays: [4, 6] },
+    EXPRESS: { label: 'Express delivery', fee: 149, etaDays: [1, 2] },
 };
 
 export function deliveryMethodsFor(settings) {
@@ -26,8 +26,10 @@ export function estimateTotals({ subtotal, discountAmount = 0, pointsDiscount = 
     const method = methods[deliveryMethod] ? deliveryMethod : 'STANDARD';
     const shippingFee = method === 'STANDARD' && discounted >= freeShippingThreshold ? 0 : methods[method].fee;
     const taxAmount = Math.round(discounted * taxRate * 100) / 100;
-    const total = Math.max(Math.round((discounted + taxAmount + shippingFee - pointsDiscount) * 100) / 100, 0);
-    return { subtotal, discountAmount, pointsDiscount, shippingFee, taxAmount, taxRate, total, freeShippingThreshold };
+    const beforePoints = Math.round((discounted + taxAmount + shippingFee) * 100) / 100;
+    const pointsOff = Math.min(pointsDiscount, beforePoints);
+    const total = Math.round((beforePoints - pointsOff) * 100) / 100;
+    return { subtotal, discountAmount, pointsDiscount: pointsOff, shippingFee, taxAmount, total, freeShippingThreshold };
 }
 
 export function estimatedDeliveryDate(deliveryMethod = 'STANDARD') {
@@ -36,14 +38,14 @@ export function estimatedDeliveryDate(deliveryMethod = 'STANDARD') {
     const fmt = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
     const min = new Date(); min.setDate(min.getDate() + minDays);
     const max = new Date(); max.setDate(max.getDate() + maxDays);
-    return `${fmt(min)} - ${fmt(max)}`;
+    return `${fmt(min)} to ${fmt(max)}`;
 }
 
 export const ORDER_STEPS = [
-    { key: 'ORDER_PLACED', label: 'Placed' },
+    { key: 'ORDER_PLACED', label: 'Order placed' },
     { key: 'PACKING', label: 'Packing' },
     { key: 'SHIPPED', label: 'Shipped' },
-    { key: 'OUT_FOR_DELIVERY', label: 'On the way' },
+    { key: 'OUT_FOR_DELIVERY', label: 'Out for delivery' },
     { key: 'DELIVERED', label: 'Delivered' },
 ];
 
@@ -53,6 +55,16 @@ export function statusLabel(status) {
 }
 
 export function money(value) {
-    const n = Number(value || 0);
-    return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const n = Math.round(Number(value || 0) * 100) / 100;
+    return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
+
+export function discountPercent(product) {
+    const was = Number(product?.compareAtPrice || 0);
+    const now = Number(product?.price || 0);
+    return was > now ? Math.round(((was - now) / was) * 100) : 0;
+}
+
+export const shortDate = (date) => new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export const orderNo = (id) => String(id).slice(0, 8).toUpperCase();

@@ -43,20 +43,33 @@ export async function changePassword({ currentPassword, newPassword }) {
     return res.data.message;
 }
 
-export async function fetchAccountStats() {
-    const res = await api.get('/api/auth/stats');
-    return res.data.data;
-}
-
 export async function forgotPassword(email) {
     const res = await api.post('/api/auth/forgot-password', { email });
     return res.data.message;
 }
 
 // ---------- Products ----------
-export async function fetchProducts() {
-    const res = await api.get('/api/products/list');
-    return res.data.data.products;
+// Products, banners, collections and store settings in one answer. A server
+// from before the redesign doesn't have it yet, so then ask one by one.
+export async function fetchStorefront() {
+    try {
+        return (await api.get('/api/storefront')).data.data;
+    } catch (error) {
+        if (error.response?.status !== 404) throw error;
+        const quiet = (request) => request.catch(() => null);
+        const [products, settings, hero, promo] = await Promise.all([
+            api.get('/api/products/list'),
+            quiet(api.get('/api/settings/public')),
+            quiet(api.get('/api/banners/slot/HERO')),
+            quiet(api.get('/api/banners/slot/PROMO')),
+        ]);
+        return {
+            products: products.data.data.products,
+            settings: settings?.data.data.settings || null,
+            banners: [hero, promo].flatMap((r) => r?.data.data.banners || []),
+            collections: [],
+        };
+    }
 }
 
 export async function fetchProduct(id) {
@@ -67,16 +80,6 @@ export async function fetchProduct(id) {
 export async function fetchFrequentlyBoughtTogether(id) {
     const res = await api.get(`/api/products/${id}/frequently-bought-together`);
     return res.data.data.products;
-}
-
-export async function fetchBanners(slot) {
-    const res = await api.get(`/api/banners/slot/${slot}`);
-    return res.data.data.banners;
-}
-
-export async function fetchPublicSettings() {
-    const res = await api.get('/api/settings/public');
-    return res.data.data.settings;
 }
 
 // ---------- Reviews and questions ----------
@@ -145,9 +148,24 @@ export async function fetchLoyaltySummary() {
     return res.data.data;
 }
 
-export async function quoteRedemption(points) {
-    const res = await api.post('/api/loyalty/quote', { points });
-    return res.data.data;
+// ---------- Addresses ----------
+export async function fetchAddresses() {
+    const res = await api.get('/api/addresses');
+    return res.data.data.addresses;
+}
+
+export async function createAddress(address) {
+    const res = await api.post('/api/addresses', address);
+    return res.data.data.address;
+}
+
+export async function updateAddress(id, changes) {
+    const res = await api.patch(`/api/addresses/${id}`, changes);
+    return res.data.data.address;
+}
+
+export async function deleteAddress(id) {
+    await api.delete(`/api/addresses/${id}`);
 }
 
 // ---------- Orders ----------
@@ -193,8 +211,14 @@ export async function fetchMyOrder(id) {
     return res.data.data.order;
 }
 
-export async function createReturn(orderId, reason) {
-    const res = await api.post('/api/returns', { orderId, reason });
+export async function cancelOrder(id, reason) {
+    const res = await api.post(`/api/orders/mine/${id}/cancel`, { reason });
+    return res.data.data.order;
+}
+
+// type is 'RETURN' or 'EXCHANGE'
+export async function createReturn(orderId, { type, reason }) {
+    const res = await api.post('/api/returns', { orderId, type, reason });
     return res.data.data.returnRequest;
 }
 

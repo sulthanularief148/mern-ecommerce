@@ -10,9 +10,8 @@ export const API_URL =
 export const WEB_STORE_URL =
     process.env.EXPO_PUBLIC_WEB_STORE_URL || 'https://mern-ecommerce-frontend-blush.vercel.app';
 
-// Razorpay's public key (the same value as VITE_RAZORPAY_API_KEY on the web).
-// Leave it empty and the app simply hides the Razorpay option.
+// Razorpay's public key. The server now sends it to the app by itself, so
+// this is only needed with an older server.
 export const RAZORPAY_KEY = process.env.EXPO_PUBLIC_RAZORPAY_KEY || '';
 
 export const STORE_NAME = "Webfarm's Wear";
-export const CURRENCY = '₹';

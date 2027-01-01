@@ -1,67 +1,51 @@
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useShop } from '../context/ShopContext';
 import * as svc from '../lib/services';
 import { errorMessage } from '../lib/api';
-import { Button, Card, Input } from '../components/ui';
 import { colors } from '../lib/theme';
+import { Button, EmptyState, Input, T } from '../components/ui';
+import { PASSWORD_HINT, strongPassword } from './register';
 
 export default function ProfileScreen() {
     const router = useRouter();
     const { user, setUser, logout, showToast } = useShop();
     const [name, setName] = useState(user?.name || '');
-    const [savingName, setSavingName] = useState(false);
-    const [currentPassword, setCurrentPassword] = useState('');
-    const [newPassword, setNewPassword] = useState('');
-    const [savingPassword, setSavingPassword] = useState(false);
+    const [current, setCurrent] = useState('');
+    const [next, setNext] = useState('');
+    const [busy, setBusy] = useState('');
 
-    if (!user) return null;
+    if (!user) return <EmptyState icon="person-outline" title="Sign in first" actionTitle="Sign in" onAction={() => router.replace('/login')} />;
 
-    const saveName = async () => {
-        if (!name.trim()) return;
-        setSavingName(true);
-        try {
-            setUser({ ...user, ...(await svc.updateProfile({ name: name.trim() })) });
-            showToast('Name updated', 'success');
-        } catch (e) {
-            showToast(errorMessage(e), 'error');
-        } finally {
-            setSavingName(false);
-        }
+    const run = async (key, action) => {
+        setBusy(key);
+        try { await action(); } catch (e) { showToast(errorMessage(e, "That didn't save. Please try again."), 'error'); }
+        setBusy('');
     };
-
-    const savePassword = async () => {
-        if (!currentPassword || !newPassword) return showToast('Fill in both passwords', 'error');
-        setSavingPassword(true);
-        try {
-            await svc.changePassword({ currentPassword, newPassword });
-            showToast('Password changed. Please log in again.', 'success');
-            await logout();
-            router.replace('/login');
-        } catch (e) {
-            showToast(errorMessage(e), 'error');
-        } finally {
-            setSavingPassword(false);
-        }
-    };
+    const saveName = () => run('name', async () => {
+        const saved = await svc.updateProfile({ name: name.trim() });
+        setUser((u) => ({ ...u, ...saved }));
+        showToast('Name saved', 'success');
+    });
+    const savePassword = () => run('password', async () => {
+        await svc.changePassword({ currentPassword: current, newPassword: next });
+        await logout();
+        router.replace('/login');
+        showToast('Password changed. Please sign in with the new one', 'success');
+    });
 
     return (
-        <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-            <Card>
-                <Input label="Full name" value={name} onChangeText={setName} />
-                <Input label="Email" value={user.email} editable={false} />
-                <Button title="Save name" onPress={saveName} loading={savingName} />
-            </Card>
-            <Card style={{ marginTop: 16 }}>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: colors.ink, marginBottom: 10 }}>Change password</Text>
-                <Input label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry />
-                <Input label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry />
-                <Text style={{ fontSize: 12, color: colors.muted, marginBottom: 10 }}>
-                    At least 8 characters, with a capital letter, a small letter, a number and a symbol.
-                </Text>
-                <Button title="Change password" variant="outline" onPress={savePassword} loading={savingPassword} />
-            </Card>
+        <ScrollView style={{ backgroundColor: colors.white }} contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 14 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            <Input label="Your name" value={name} onChangeText={setName} />
+            <Input label="Email" value={user.email} editable={false} hint="To change your email, contact us" />
+            <Button title="Save name" onPress={saveName} loading={busy === 'name'} disabled={!name.trim() || name.trim() === user.name} />
+            <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 22, marginTop: 14, gap: 14 }}>
+                <T w="semi" size={19}>Change password</T>
+                <Input label="Password now" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
+                <Input label="New password" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" hint={PASSWORD_HINT} />
+                <Button title="Change password" variant="secondary" onPress={savePassword} loading={busy === 'password'} disabled={!current || !strongPassword(next)} />
+            </View>
         </ScrollView>
     );
 }

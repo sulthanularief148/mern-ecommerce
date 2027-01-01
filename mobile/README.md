@@ -10,14 +10,14 @@ store and the app.
 
 | Screen | What it does |
 |--------|--------------|
-| Home | Hero banner from the admin panel, categories, latest collection, best sellers |
-| Shop | Search, category and type filters, sort by price |
-| Product | Photo gallery, sizes, add to cart, details, reviews, questions and answers, frequently bought together, related products |
-| Wishlist | Saved products |
-| Cart | Change quantities, coupon codes, price breakdown with tax and shipping |
-| Checkout | Five steps: details, address, delivery speed, payment, review. Cash on delivery, Stripe, and Razorpay if its key is set. Loyalty points can be used |
-| Orders | Order list with a progress tracker, order details, PDF invoice, return requests |
-| Account | Profile, points, referral code, change password, contact form, policy pages |
+| Home | Banners from the admin panel, categories, new and popular clothes, collections |
+| Shop | Search, filters, sorting |
+| Product | Photos, sizes, size chart, stock, add to bag, buy now, reviews, questions, similar clothes |
+| Saved | Clothes the customer saved for later |
+| Bag | Change quantities, save for later, coupon codes, total. It works before signing in |
+| Checkout | One page: address, delivery, payment, points and total |
+| Orders | Progress, tracking, buy again, invoice, cancel, return or exchange |
+| Account | Saved addresses, points and invites, name and password, contact form, policy pages |
 
 ## How the code is organised
 
@@ -25,23 +25,26 @@ store and the app.
 mobile/
 ├── app.json              App name, icon, Android package and iOS bundle id
 ├── eas.json              Settings for Expo's cloud builds (optional, for iOS later)
-├── assets/               App icon and splash image
+├── assets/               App icon, splash image, logo and fonts
 └── src/
     ├── app/              One file per screen (Expo Router: the file path is the screen's address)
     │   ├── _layout.js    The root: wraps every screen in ShopProvider and sets up the screen stack
-    │   ├── (tabs)/       The five bottom tabs: index (Home), shop, wishlist, cart, account
+    │   ├── (tabs)/       The five bottom tabs: index (Home), shop, wishlist (Saved), cart (Bag), account
     │   ├── product/[id].js   Product page ([id] means "any product id")
     │   ├── checkout.js, pay.js, order-success/[id].js
     │   ├── orders/       Order list and order details
-    │   └── login.js, register.js, forgot-password.js, profile.js, contact.js
-    ├── context/ShopContext.js   Shared app state: user, products, cart, wishlist (same idea as the web store)
-    ├── components/       Reusable pieces: buttons, inputs, product cards, order tracker
+    │   ├── addresses.js, points.js, profile.js, contact.js
+    │   └── login.js, register.js, forgot-password.js
+    ├── context/ShopContext.js   Shared app state: user, products, bag, saved clothes (same idea as the web store)
+    ├── components/       Reusable pieces. ui.js has the buttons, inputs and panels
     └── lib/
         ├── config.js     API address, web store address, Razorpay key
         ├── api.js        The axios client and the login token handling
         ├── services.js   Every API call the app makes
         ├── checkout.js   Delivery options, totals preview, money formatting
-        └── theme.js      Colours (same as the web store)
+        ├── storage.js    Small notes kept on the phone, like the bag before signing in
+        ├── useLoad.js    Loads a screen's data, with an error and a way to try again
+        └── theme.js      Colours and fonts (same as the web store)
 ```
 
 ## Settings
@@ -53,7 +56,7 @@ Vercel deployments.
 |----------|---------|------------|
 | `EXPO_PUBLIC_API_URL` | `https://mern-ecommerce-backend-mocha.vercel.app` | The API |
 | `EXPO_PUBLIC_WEB_STORE_URL` | `https://mern-ecommerce-frontend-blush.vercel.app` | The web store, used as Stripe's return address |
-| `EXPO_PUBLIC_RAZORPAY_KEY` | empty | Razorpay's public key id (`rzp_...`). Empty hides the Razorpay option |
+| `EXPO_PUBLIC_RAZORPAY_KEY` | empty | Razorpay's public key id (`rzp_...`). Only needed with an older server, because the server now tells the app which ways to pay are ready |
 
 For the GitHub build, add them under the repository's **Settings → Secrets
 and variables → Actions → Variables**.

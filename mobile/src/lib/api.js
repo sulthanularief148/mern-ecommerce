@@ -56,10 +56,25 @@ export function refreshAccessToken() {
     return refreshPromise;
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const RETRY_AFTER = [800, 2500];
+
 api.interceptors.response.use(
     (response) => response,
     async (error) => {
         const original = error.config;
+
+        // The server sleeps when nobody is using it, and its first answer
+        // after that can fail. Reading again is harmless, so quietly try
+        // twice more. Anything that changes data is never sent twice.
+        const attempt = original?._attempt || 0;
+        const asleep = !error.response || [502, 503, 504].includes(error.response.status);
+        if (asleep && original?.method === 'get' && attempt < RETRY_AFTER.length) {
+            original._attempt = attempt + 1;
+            await wait(RETRY_AFTER[attempt]);
+            return api(original);
+        }
+
         const isAuthCall = original?.url?.includes('/api/auth/');
         if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
             original._retry = true;
@@ -87,6 +102,6 @@ export function errorMessage(error, fallback = 'Something went wrong. Please try
     }
     if (data?.message) return data.message;
     if (error?.code === 'ECONNABORTED') return 'The server took too long to answer. Please try again.';
-    if (error?.message === 'Network Error') return 'No connection to the store. Check your internet and try again.';
+    if (error?.message === 'Network Error') return 'No connection. Check your internet and try again.';
     return fallback;
 }
