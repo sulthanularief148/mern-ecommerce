@@ -37,10 +37,10 @@ const Reviews = ({ productId }) => {
             <div className="mb-4 flex items-center justify-between gap-4">
                 <div>
                     <h2 id="reviews" className="display text-2xl">Reviews</h2>
-                    {data?.reviewCount > 0 && <p className="mt-1 flex items-center gap-2 font-medium"><Stars value={data.averageRating} size="h-5 w-5" />{data.averageRating} from {data.reviewCount} {data.reviewCount === 1 ? 'buyer' : 'buyers'}</p>}
+                    {data?.reviewCount > 0 && <p className="mt-1 flex flex-wrap items-center gap-x-2 font-medium"><Stars value={data.averageRating} size="h-5 w-5" /><span className="whitespace-nowrap">{data.averageRating} from {data.reviewCount} {data.reviewCount === 1 ? 'buyer' : 'buyers'}</span></p>}
                 </div>
                 {user
-                    ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Write a review</Button>
+                    ? <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => setOpen(true)}>Write a review</Button>
                     : <Button size="sm" variant="secondary" to={`/login?next=${encodeURIComponent(`/product/${productId}`)}`}>Sign in to review</Button>}
             </div>
             {!data ? <div className="skeleton h-20 rounded-swatch" /> : data.failed ? (

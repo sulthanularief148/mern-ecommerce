@@ -21,7 +21,7 @@ const Account = () => {
             {!authReady ? <div className="skeleton h-36 rounded-swatch" /> : user ? (
                 <Fabric weave="indigo" tooth={12} className="p-4 py-5 md:p-7">
                     <div className="flex items-end justify-between gap-4 bg-white p-4 md:p-6">
-                        <div className="min-w-0"><p className="display truncate text-2xl">{user.name}</p><p className="truncate text-muted">{user.email}</p></div>
+                        <div className="min-w-0"><p className="display break-words text-xl leading-tight">{user.name}</p><p className="truncate text-muted">{user.email}</p></div>
                         {points && <div className="shrink-0 text-right"><p className="price text-2xl font-bold text-indigo-600">{points.balance}</p><p className="text-sm text-muted">points, worth {money(points.balance * points.pointValueInCurrency)}</p></div>}
                     </div>
                 </Fabric>

@@ -116,7 +116,7 @@ export const Stars = ({ value = 0, count, size = 'h-4 w-4', onPick }) => (
             {[1, 2, 3, 4, 5].map((n) => {
                 const star = (
                     <svg viewBox="0 0 20 20" className={size} aria-hidden="true">
-                        <path fill={value >= n - 0.25 ? '#F6B42C' : '#DADDEA'} d="m10 1.8 2.5 5.3 5.7.8-4.1 4.1 1 5.8-5.1-2.8-5.1 2.8 1-5.8L1.8 7.9l5.7-.8Z" />
+                        <path fill={value >= n - 0.5 ? '#F6B42C' : '#DADDEA'} d="m10 1.8 2.5 5.3 5.7.8-4.1 4.1 1 5.8-5.1-2.8-5.1 2.8 1-5.8L1.8 7.9l5.7-.8Z" />
                     </svg>
                 );
                 return onPick

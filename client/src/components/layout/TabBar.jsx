@@ -22,7 +22,7 @@ const TabBar = () => {
                                 <>
                                     <span className="relative px-2">
                                         <Icon name={icon} filled={isActive && icon === 'heart'} />
-                                        {count > 0 && <span className="absolute -top-1 right-0"><span className="relative block"><Badge>{count}</Badge></span></span>}
+                                        {count > 0 && <span className="absolute -right-1.5 -top-1"><span className="relative block"><Badge>{count}</Badge></span></span>}
                                     </span>
                                     {label}
                                 </>
