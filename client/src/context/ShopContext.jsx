@@ -69,6 +69,7 @@ export default function ShopContextProvider({ children }) {
     const [user, setUser] = useState(null);
     const [authReady, setAuthReady] = useState(false);
     const [accountBag, setAccountBag] = useState([]);
+    const [accountLoaded, setAccountLoaded] = useState(false);
     const [guestBag, setGuestBag] = useState(readGuestBag);
     const [wishlist, setWishlist] = useState([]);
     const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -77,6 +78,7 @@ export default function ShopContextProvider({ children }) {
 
     const clearSession = useCallback(() => {
         setUser(null);
+        setAccountLoaded(false);
         setAccountBag([]);
         setWishlist([]);
         setAppliedCoupon(null);
@@ -135,6 +137,7 @@ export default function ShopContextProvider({ children }) {
                 moving.current = false;
             }
             await Promise.all([loadCart(), loadWishlist()]);
+            setAccountLoaded(true);
         })();
     }, [user, loadCart, loadWishlist]);
 
@@ -145,6 +148,8 @@ export default function ShopContextProvider({ children }) {
             .filter((item) => item.product);
     }, [user, accountBag, guestBag, products]);
 
+    // False while we still find out who this is and what they have in the bag.
+    const bagReady = authReady && (user ? accountLoaded : status !== 'loading');
     const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
     const cartAmount = cartItems.reduce((sum, item) => sum + Number(item.product?.price || 0) * item.quantity, 0);
 
@@ -269,7 +274,7 @@ export default function ShopContextProvider({ children }) {
         products, banners, collections, settings, categories, store,
         status, loadError, loadCatalog,
         user, setUser, authReady, logout,
-        cartItems, cartCount, cartAmount, loadCart, addToCart, updateQuantity,
+        cartItems, bagReady, cartCount, cartAmount, loadCart, addToCart, updateQuantity,
         appliedCoupon, couponLoading, applyCoupon, removeCoupon,
         deliveryMethod, setDeliveryMethod,
         wishlist, loadWishlist, isWishlisted, toggleWishlist,

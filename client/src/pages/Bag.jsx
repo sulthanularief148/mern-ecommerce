@@ -22,11 +22,11 @@ const FreeDelivery = ({ amount, threshold }) => {
 
 const Bag = () => {
     usePageTitle('Bag');
-    const { cartItems, cartCount, cartAmount, updateQuantity, appliedCoupon, settings, deliveryMethod, products, status, user, toggleWishlist, isWishlisted } = useShop();
+    const { cartItems, cartCount, cartAmount, updateQuantity, appliedCoupon, settings, deliveryMethod, products, bagReady, user, toggleWishlist, isWishlisted } = useShop();
     const totals = estimateTotals({ subtotal: cartAmount, discountAmount: appliedCoupon?.discountAmount || 0, deliveryMethod, storeSettings: settings });
 
     if (!cartItems.length) {
-        if (status === 'loading' && !user) return <div className="page pt-5"><RowsSkeleton count={2} /></div>;
+        if (!bagReady) return <div className="page pt-5"><RowsSkeleton count={2} /></div>;
         const ideas = products.filter((p) => p.stock !== 0).slice(0, 8);
         return (
             <div className="page">

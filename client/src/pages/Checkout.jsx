@@ -44,7 +44,7 @@ const Checkout = () => {
     usePageTitle('Checkout');
     const ready = useSignedIn();
     const navigate = useNavigate();
-    const { user, cartItems, cartAmount, loadCart, loadCatalog, settings, appliedCoupon, removeCoupon, deliveryMethod, setDeliveryMethod, store } = useShop();
+    const { user, cartItems, bagReady, cartAmount, loadCart, loadCatalog, settings, appliedCoupon, removeCoupon, deliveryMethod, setDeliveryMethod, store } = useShop();
 
     const [addresses, setAddresses] = useState(null);
     const [addressError, setAddressError] = useState('');
@@ -82,7 +82,7 @@ const Checkout = () => {
     const totals = estimateTotals({ ...base, pointsDiscount: Math.round(spend * points.value * 100) / 100 });
     const address = addresses?.find((a) => a.id === addressId);
 
-    if (!ready || (!addresses && !addressError)) return <div className="page pt-6"><RowsSkeleton /></div>;
+    if (!ready || !bagReady || (!addresses && !addressError)) return <div className="page pt-6"><RowsSkeleton /></div>;
     if (addressError) return <ErrorState message={addressError} onRetry={loadAddresses} />;
     if (!cartItems.length && !placed) return <Empty icon="bag" title="Your bag is empty" action={<Button to="/shop">Start shopping</Button>}>Add something first, then come back to check out.</Empty>;
 

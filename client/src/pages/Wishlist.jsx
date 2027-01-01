@@ -6,8 +6,8 @@ import { Button, Empty } from '../components/ui';
 
 const Wishlist = () => {
     usePageTitle('Saved');
-    const { user, authReady, wishlist, products } = useShop();
-    if (!authReady) return <div className="page pt-5"><GridSkeleton count={4} /></div>;
+    const { user, bagReady, wishlist, products } = useShop();
+    if (!bagReady) return <div className="page pt-5"><GridSkeleton count={4} /></div>;
     if (!user) return <Empty icon="heart" title="Keep the things you like" action={<Button to="/login?next=/wishlist">Sign in</Button>}>Sign in and tap the heart on anything you want to come back to.</Empty>;
     // Use the live product where we have it, so price and stock are current.
     const items = wishlist.map((w) => products.find((p) => p.id === w.productId) || w.product).filter((p) => p && !p.archived);

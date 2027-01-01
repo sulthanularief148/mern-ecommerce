@@ -166,14 +166,22 @@ export function showPhones() {
         db = { ...fresh(), user: { id: 'demo-user', name: 'Asha Kumar', email: 'asha@example.com', referralCode: 'DEMO2027', createdAt: ago(200) }, cart: [{ id: 'c1', productId: 'demo-14', size: 'L', quantity: 2 }, { id: 'c2', productId: 'demo-47', size: '4-5Y', quantity: 1 }], wishlist: [{ id: 'w1', productId: 'demo-28' }, { id: 'w2', productId: 'demo-51' }] };
         save();
     }
-    document.body.setAttribute('aria-hidden', 'true');
     document.body.style.cssText = 'display:flex;gap:16px;padding:16px;background:#C9CDE0';
-    for (const src of pages.split(',')) {
-        const frame = document.createElement('iframe');
-        frame.src = src;
-        frame.title = src;
-        frame.style.cssText = 'width:390px;height:844px;border:0;background:#fff;flex:none';
-        document.body.append(frame);
-    }
+    const wide = Number(params.get('wide')) || 390;
+    const title = document.createElement('p');
+    title.textContent = 'Opening the pages';
+    document.body.append(title);
+    setTimeout(() => {
+        title.remove();
+        for (const src of pages.split(',')) {
+            const frame = document.createElement('iframe');
+            frame.src = src;
+            frame.title = src;
+            frame.style.cssText = `width:${wide}px;height:${Number(params.get('tall')) || 844}px;border:0;background:#fff;flex:none`;
+            // ?scroll=600 looks further down the page.
+            if (params.get('scroll')) frame.addEventListener('load', () => setTimeout(() => frame.contentWindow.scrollTo(0, Number(params.get('scroll'))), 2500));
+            document.body.append(frame);
+        }
+    }, 3000);
     return true;
 }
