@@ -1,0 +1,160 @@
+name: Mobile app
+
+# Builds the Android APK (and checks that the iOS app compiles) from the
+# mobile/ folder. Runs when mobile/ changes, or by hand from the Actions tab
+# ("Run workflow").
+on:
+  push:
+    branches: [main, feature/mobile-app]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile-app.yml'
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/mobile-app.yml'
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: 'Also check that the iOS app builds (takes longer)'
+        type: boolean
+        default: true
+      publish_release:
+        description: 'Publish the APK as a GitHub release (public download link)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Optional overrides, set under Settings > Secrets and variables > Actions > Variables.
+  EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+  EXPO_PUBLIC_WEB_STORE_URL: ${{ vars.EXPO_PUBLIC_WEB_STORE_URL }}
+  EXPO_PUBLIC_RAZORPAY_KEY: ${{ vars.EXPO_PUBLIC_RAZORPAY_KEY }}
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Lint
+        run: npx eslint src
+
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      # If you add your own signing key as secrets (ANDROID_KEYSTORE_BASE64,
+      # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD),
+      # the APK is re-signed with it. Without them it keeps the default
+      # signature, which is fine for installing on your own phone.
+      - name: Sign with your key (only if the secrets exist)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing secrets set, keeping the default signature."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASSWORD" "$APK"
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Name the APK
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          mkdir -p ../apk-out
+          cp android/app/build/outputs/apk/release/app-release.apk "../apk-out/webfarms-wear-v${VERSION}-${GITHUB_RUN_NUMBER}.apk"
+          ls -lh ../apk-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webfarms-wear-android-apk
+          path: apk-out/*.apk
+          retention-days: 30
+
+      # Only when started by hand with "Publish release" ticked. The release
+      # always carries the APK as webfarms-wear.apk, so this link keeps
+      # pointing at the newest build:
+      # https://github.com/<owner>/<repo>/releases/latest/download/webfarms-wear.apk
+      - name: Publish a GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          TAG="mobile-v${VERSION}-build${GITHUB_RUN_NUMBER}"
+          cp ../apk-out/*.apk ../apk-out/webfarms-wear.apk
+          gh release create "$TAG" ../apk-out/webfarms-wear.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Webfarm's Wear Android app v${VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Android app for Webfarm's Wear. Download webfarms-wear.apk on your phone and open it to install. Android asks once to allow installing apps from your browser."
+
+  ios:
+    name: iOS build check (simulator, no signing)
+    if: github.event_name != 'workflow_dispatch' || inputs.ios
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Generate the iOS project
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build for the iOS simulator
+        working-directory: mobile/ios
+        run: |
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          SCHEME="${WORKSPACE%.xcworkspace}"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tail -50
+          test "${PIPESTATUS[0]}" -eq 0
