@@ -27,7 +27,7 @@ export const customerRepository = {
     spendTotals(userIds) {
         return prisma.order.groupBy({
             by: ['userId'],
-            where: { userId: { in: userIds } },
+            where: { userId: { in: userIds }, status: { not: 'CANCELLED' } },
             _sum: { amount: true },
         });
     },

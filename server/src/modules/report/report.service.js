@@ -93,6 +93,7 @@ export const reportService = {
             `,
             prisma.order.groupBy({
                 by: ['userId'],
+                where: { status: { not: 'CANCELLED' } },
                 _sum: { amount: true },
                 _count: true,
                 orderBy: { _sum: { amount: 'desc' } },
@@ -101,7 +102,7 @@ export const reportService = {
             prisma.user.count({ where: { role: 'CUSTOMER' } }),
             prisma.$queryRaw`
                 SELECT COUNT(*) as count FROM (
-                    SELECT userId FROM orders GROUP BY userId HAVING COUNT(*) > 1
+                    SELECT userId FROM orders WHERE status != 'CANCELLED' GROUP BY userId HAVING COUNT(*) > 1
                 ) as repeat_buyers
             `,
         ]);

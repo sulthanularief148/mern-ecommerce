@@ -28,7 +28,7 @@ export const customerService = {
         return {
             ...user,
             orders: user.orders.map((o) => ({ ...o, amount: Number(o.amount) })),
-            totalSpend: user.orders.reduce((sum, o) => sum + Number(o.amount), 0),
+            totalSpend: user.orders.filter((o) => o.status !== 'CANCELLED').reduce((sum, o) => sum + Number(o.amount), 0),
         };
     },
 };

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-const optionalText = (max) => z.string().trim().max(max).optional()
-    .or(z.literal('').transform(() => undefined));
+// Empty text counts as "not given". Storing '' would also break the SKU,
+// which has to be unique.
+const optionalText = (max) => z.string().trim().max(max).transform((v) => v || undefined).optional();
 
 const productBaseSchema = z.object({
     name: z.string().trim().min(1, 'Name is required').max(200),
