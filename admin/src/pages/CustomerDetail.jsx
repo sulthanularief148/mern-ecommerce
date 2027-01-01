@@ -30,8 +30,8 @@ const CustomerDetail = () => {
             {(c) => (
                 <div className="space-y-5">
                     <div><h2 className="text-2xl font-bold">{c.name}</h2><a href={`mailto:${c.email}`} className="break-all text-indigo-600 underline underline-offset-4">{c.email}</a><p className="text-muted">Joined {shortDate(c.createdAt)}</p></div>
-                    <div className="grid grid-cols-3 gap-3"><Stat label="Spent" value={money(c.totalSpend)} /><Stat label="Orders" value={c.orders.length} /><Stat label="Points" value={c.balance} /></div>
-                    <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+                    <div className="grid grid-cols-3 gap-3"><Stat label="Spent" value={money(Math.round(c.totalSpend))} /><Stat label="Orders" value={c.orders.length} /><Stat label="Points" value={c.balance} /></div>
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
                         <Panel title="Orders">{c.orders.length === 0 ? <p className="text-muted">No orders yet.</p> : <ul className="divide-y divide-line">{c.orders.map((o) => <li key={o.id}><button type="button" onClick={() => navigate(`/orders/${o.id}`)} className="flex w-full items-center gap-3 py-3 text-left"><span className="flex-1"><b className="block font-medium">{orderNo(o.id)}</b><span className="text-sm text-muted">{shortDate(o.createdAt)}</span></span><OrderStatus status={o.status} /><span className="price font-semibold">{money(o.amount)}</span></button></li>)}</ul>}</Panel>
                         <Panel title="Points" action={<Button size="sm" variant="quiet" onClick={() => setOpen(true)}>Change</Button>}>{c.ledger.length === 0 ? <p className="text-muted">No points yet.</p> : <ul className="divide-y divide-line">{c.ledger.slice(0, 20).map((l) => <li key={l.id} className="flex justify-between gap-3 py-2.5"><span>{REASONS[l.reason] || l.reason}<span className="block text-sm text-muted">{shortDate(l.createdAt)}</span></span><span className={`price font-semibold ${l.points > 0 ? 'text-leaf-700' : ''}`}>{l.points > 0 ? '+' : ''}{l.points}</span></li>)}</ul>}</Panel>
                     </div>

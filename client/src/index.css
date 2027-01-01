@@ -38,7 +38,7 @@
     .display { font-stretch: 116%; font-weight: 700; letter-spacing: -0.015em; line-height: 1.08; }
     .price { font-variant-numeric: tabular-nums; }
     .page { @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-10; }
-    .rail { @apply flex gap-3 overflow-x-auto overscroll-x-contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .rail { @apply flex gap-3 overflow-x-auto overscroll-x-contain; scroll-snap-type: x proximity; scroll-padding-inline: 1rem; scrollbar-width: none; }
     .rail::-webkit-scrollbar { display: none; }
     .rail > * { scroll-snap-align: start; flex-shrink: 0; }
     .skeleton { @apply animate-sheen; background: linear-gradient(90deg, #ECEEF6 25%, #F7F8FC 50%, #ECEEF6 75%) 0 0 / 200% 100%; }

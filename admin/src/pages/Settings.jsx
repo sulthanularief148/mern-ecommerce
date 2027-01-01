@@ -24,7 +24,7 @@ const Form = ({ settings, methods, reload }) => {
     };
     return (
         <form onSubmit={save} className="space-y-5">
-            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
                 <Panel title="Message on the home page"><Field label="Shown at the top of the store" maxLength={160} placeholder="Free delivery this week" hint="Leave it empty to hide it" {...bind('announcement')} /></Panel>
                 <Panel title="Payment"><Switch checked={form.codEnabled} onChange={(v) => setForm({ ...form, codEnabled: v })} label="Cash on delivery" note="Shoppers can pay when it arrives" />{methods && <div className="mt-1 border-t border-line pt-1"><Online name="Razorpay (UPI, cards)" ready={methods.razorpay} /><Online name="Stripe (cards)" ready={methods.stripe} /><p className="text-sm text-muted">Online payment needs its keys added on the server first.</p></div>}</Panel>
                 <Panel title="Delivery and tax"><div className="grid grid-cols-2 gap-3">{number('standardShippingFee', 'Standard delivery (₹)')}{number('expressShippingFee', 'Express delivery (₹)')}{number('freeShippingThreshold', 'Free delivery over (₹)')}{number('taxRatePercent', 'Tax (%)', { max: 100 })}</div></Panel>

@@ -1,4 +1,4 @@
-export const money = (value) => { const n = Number(value || 0); return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`; };
+export const money = (value) => { const n = Math.round(Number(value || 0) * 100) / 100; return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`; };
 
 export const count = (n, one, many = `${one}s`) => `${Number(n || 0).toLocaleString('en-IN')} ${Number(n) === 1 ? one : many}`;
 

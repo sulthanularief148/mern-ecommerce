@@ -28,7 +28,7 @@ export const Loaded = ({ state, children }) => {
 export const Stat = ({ label, value, note }) => (
     <div className="rounded-lg border border-line bg-white p-4">
         <p className="text-[15px] text-muted">{label}</p>
-        <p className="mt-0.5 text-2xl font-bold">{value}</p>
+        <p className="mt-0.5 text-xl font-bold md:text-2xl">{value}</p>
         {note && <p className="text-sm text-muted">{note}</p>}
     </div>
 );

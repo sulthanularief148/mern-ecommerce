@@ -48,7 +48,7 @@ export function estimatedDeliveryDate(deliveryMethod = 'STANDARD') {
 }
 
 export function money(value) {
-    const n = Number(value || 0);
+    const n = Math.round(Number(value || 0) * 100) / 100;
     return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 

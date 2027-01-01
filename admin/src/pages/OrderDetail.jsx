@@ -19,7 +19,7 @@ const Steps = ({ status }) => {
             {steps.map((s, i) => (
                 <li key={s.value} className="relative flex-1 text-center">
                     {i > 0 && <span className={`absolute right-1/2 top-3 h-0.5 w-full ${i <= at ? 'bg-leaf-600' : 'bg-line'}`} />}
-                    <span className={`relative mx-auto grid h-6 w-6 place-items-center rounded-full ${i <= at ? 'bg-leaf-600 text-white' : 'border-2 border-line bg-white'}`}>{i <= at && <Icon name="check" className="h-3.5 w-3.5" />}</span>
+                    <span className={`relative z-10 mx-auto grid h-6 w-6 place-items-center rounded-full ${i <= at ? 'bg-leaf-600 text-white' : 'border-2 border-line bg-white'}`}>{i <= at && <Icon name="check" className="h-3.5 w-3.5" />}</span>
                     <span className={`mt-1 block px-0.5 text-[13px] leading-tight ${i === at ? 'font-semibold' : 'text-muted'}`}>{s.label}</span>
                 </li>
             ))}

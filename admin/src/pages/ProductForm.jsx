@@ -85,7 +85,7 @@ const Form = ({ id, product, products, collections }) => {
     return (
         <form onSubmit={save} noValidate className="space-y-5">
             <div id="f-photos"><Panel title="Photos"><PhotoPicker photos={form.photos} onChange={(p) => change('photos', p)} error={errors.photos} /><p className="mt-2 text-sm text-muted">Up to 4. The first one shows in the shop. Upright photos look best.</p></Panel></div>
-            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
                 <Panel title="What it is" className="space-y-4">
                     <div id="f-name"><Field label="Name" placeholder="Blue cotton shirt" maxLength={200} {...bind('name')} /></div>
                     <div id="f-description"><Field as="textarea" label="Description" placeholder="The cloth, the fit and when to wear it" {...bind('description')} /></div>

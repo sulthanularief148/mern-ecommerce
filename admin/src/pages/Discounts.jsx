@@ -35,7 +35,7 @@ const Discounts = () => {
                     if (await run(() => api.post('/api/discounts/clear', ids ? { scope: 'PRODUCTS', productIds: ids } : { scope: 'ALL' }), { done: 'Back to the normal price', key: ids?.[0] || 'end' })) state.reload();
                 };
                 return (
-                    <div className="grid gap-5 lg:grid-cols-[1fr_1.3fr] lg:items-start">
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.3fr] lg:items-start">
                         <Panel title="Start a sale">
                             <p className="mb-2 text-[15px] font-medium">On which products</p>
                             <div className="flex flex-wrap gap-2">{[['ALL', 'Everything'], ['CATEGORY', 'One category'], ['SUBCATEGORY', 'One type']].map(([v, l]) => <Chip key={v} active={scope === v} onClick={() => { setScope(v); setTarget(''); }}>{l}</Chip>)}</div>

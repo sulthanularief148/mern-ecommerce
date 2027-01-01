@@ -46,14 +46,14 @@ const Home = () => {
                     <div className="space-y-5">
                         <p className="display text-2xl lg:hidden">{hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}, {user.name.split(' ')[0]}</p>
                         {d.totalProducts === 0 && <Panel title="Start with your first product"><p className="mb-4">Your store is ready, but there is nothing to buy yet. Add a product with a photo, price and sizes.</p><Button to="/products/new">Add a product</Button></Panel>}
-                        <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+                        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
                             <Panel title="Sales, last 7 days"><DayBars data={d.revenueLast7Days.map((r) => ({ date: r.date, value: r.revenue }))} label="Total for the week" /></Panel>
                             <Panel title="To do">{todos.length ? todos.map((t) => <Todo key={t.to} {...t} />) : <p className="flex items-center gap-2 text-leaf-700"><Icon name="check" className="h-5 w-5" /> All caught up</p>}</Panel>
                         </div>
                         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                            <Stat label="All sales" value={money(d.totalRevenue)} /><Stat label="Orders" value={d.totalOrders} /><Stat label="Customers" value={d.totalCustomers} /><Stat label="Products" value={d.totalProducts} />
+                            <Stat label="All sales" value={money(Math.round(d.totalRevenue))} /><Stat label="Orders" value={d.totalOrders} /><Stat label="Customers" value={d.totalCustomers} /><Stat label="Products" value={d.totalProducts} />
                         </div>
-                        <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+                        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
                             <Panel title="Latest orders" action={<Link to="/orders" className="py-1 font-semibold text-indigo-600">See all</Link>}>
                                 {d.recentOrders.length === 0 ? <p className="text-muted">No orders yet.</p> : (
                                     <ul className="divide-y divide-line">{d.recentOrders.map((o) => <li key={o.id}><button type="button" onClick={() => navigate(`/orders/${o.id}`)} className="flex w-full items-center gap-3 py-3 text-left"><span className="min-w-0 flex-1"><span className="block truncate font-medium">{o.customerName || o.customerEmail}</span><span className="text-sm text-muted">{dateTime(o.createdAt)}</span></span><OrderStatus status={o.status} /><span className="price w-20 text-right font-semibold">{money(o.amount)}</span></button></li>)}</ul>

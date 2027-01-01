@@ -57,7 +57,7 @@ const List = ({ orders }) => {
                     { title: 'Order', render: (o) => <span className="flex items-center gap-3"><Thumb src={o.items[0]?.product?.images?.[0]} /><span><b className="block font-semibold">{orderNo(o.id)}</b><span className="text-sm text-muted">{dateTime(o.createdAt)}</span></span></span> },
                     { title: 'Customer', render: (o) => <>{who(o)}<span className="block text-sm text-muted">{o.address?.city}</span></> },
                     { title: 'Items', render: pieces },
-                    { title: 'Payment', render: (o) => <><Paid o={o} /><span className="block text-sm text-muted">{PAID_BY[o.paymentMethod]}</span></> },
+                    { title: 'Payment', render: (o) => <><Paid o={o} />{(o.payment || o.paymentMethod !== 'COD') && <span className="block text-sm text-muted">{PAID_BY[o.paymentMethod]}</span>}</> },
                     { title: 'Status', render: (o) => <span className="flex flex-wrap gap-1.5"><OrderStatus status={o.status} />{o.deliveryMethod === 'EXPRESS' && <Tag tone="bad">Express</Tag>}</span> },
                     { title: 'Total', align: 'right', render: (o) => <b className="font-semibold">{money(o.amount)}</b> },
                 ]}

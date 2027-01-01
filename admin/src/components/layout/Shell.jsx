@@ -21,7 +21,7 @@ const Sidebar = () => {
     return (
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-ink text-white lg:flex">
             <Link to="/" className="px-5 pb-4 pt-6"><Logo onDark /></Link>
-            <nav aria-label="Main" className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+            <nav aria-label="Main" className="min-h-0 flex-1 space-y-5 overflow-y-auto [scrollbar-color:#4B4F7A_transparent] [scrollbar-width:thin] px-3 pb-4">
                 <SideLink to="/" end icon="home" label="Home" />
                 {menuFor(user).map((group) => (
                     <div key={group.title}><p className="mb-1 px-3 text-sm text-white/55">{group.title}</p>{group.items.map((i) => <SideLink key={i.to} {...i} />)}</div>
