@@ -1,8 +1,15 @@
 import Stripe from 'stripe';
 import { env } from '../../../config/env.js';
 import { CURRENCY } from '../../../constants/index.js';
+import { ApiError } from '../../../utils/ApiError.js';
 
-const stripe = new Stripe(env.stripe.apiKey);
+// Created on first use, so a store without Stripe keys still starts.
+let client;
+function getStripe() {
+    if (!env.stripe.apiKey) throw ApiError.badRequest('Card payment is not set up for this store yet');
+    client ??= new Stripe(env.stripe.apiKey);
+    return client;
+}
 
 export async function createStripeSession({ order, origin }) {
     const line_items = order.items.map((item) => ({
@@ -36,13 +43,17 @@ export async function createStripeSession({ order, origin }) {
         });
     }
 
-    // Stripe line items can't carry a negative unit_amount, so a coupon
-    // discount has to be applied via a one-time Stripe coupon + `discounts`
-    // instead of an itemized negative line.
+    // Stripe line items can't carry a negative unit_amount, so everything that
+    // lowers the total (a coupon, loyalty points) goes in as one one-time Stripe
+    // coupon. Working it out from the order's own total means Stripe always
+    // charges exactly what the customer was shown.
+    const stripe = getStripe();
+    const gross = line_items.reduce((sum, li) => sum + li.price_data.unit_amount * li.quantity, 0);
+    const amountOff = gross - Math.round(Number(order.amount) * 100);
     let discounts;
-    if (Number(order.discountAmount) > 0) {
+    if (amountOff > 0) {
         const stripeCoupon = await stripe.coupons.create({
-            amount_off: Math.round(Number(order.discountAmount) * 100),
+            amount_off: amountOff,
             currency: CURRENCY,
             duration: 'once',
             name: order.couponCode ? `Coupon ${order.couponCode}` : 'Discount',
@@ -66,9 +77,13 @@ export async function createStripeSession({ order, origin }) {
 }
 
 export function retrieveStripeSession(sessionId) {
-    return stripe.checkout.sessions.retrieve(sessionId);
+    return getStripe().checkout.sessions.retrieve(sessionId);
+}
+
+export function expireStripeSession(sessionId) {
+    return getStripe().checkout.sessions.expire(sessionId);
 }
 
 export function constructStripeWebhookEvent(rawBody, signature) {
-    return stripe.webhooks.constructEvent(rawBody, signature, env.stripe.webhookSecret);
+    return getStripe().webhooks.constructEvent(rawBody, signature, env.stripe.webhookSecret);
 }

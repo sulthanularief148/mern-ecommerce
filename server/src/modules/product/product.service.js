@@ -39,6 +39,7 @@ export const productService = {
         // from caching since it's hit on every homepage/collection load.
         if (hasFilters || page || limit) {
             const where = {
+                archived: false,
                 ...(category ? { category } : {}),
                 ...(subCategory ? { subCategory } : {}),
             };
@@ -70,7 +71,7 @@ export const productService = {
     async getById(id) {
         const product = await cached(CACHE_KEYS.PRODUCT_ITEM(id), async () => {
             const row = await productRepository.findById(id);
-            if (!row) return null;
+            if (!row || row.archived) return null;
             const [withRating] = await attachRatings([serializeProduct(row)]);
             return withRating;
         });

@@ -47,15 +47,17 @@ export const reportService = {
 
     async products({ limit = 10 } = {}) {
         const [topByQty, byCategory, noSalesCount, totalProducts] = await Promise.all([
-            prisma.orderItem.groupBy({
-                by: ['productId'],
-                _sum: { quantity: true, price: true },
-                orderBy: { _sum: { quantity: 'desc' } },
-                take: limit,
-            }),
-            prisma.product.groupBy({ by: ['category'], _count: true, _sum: { stock: true } }),
-            prisma.product.count({ where: { orderItems: { none: {} } } }),
-            prisma.product.count(),
+            prisma.$queryRaw`
+                SELECT oi.productId AS productId, SUM(oi.quantity) AS quantity, SUM(oi.price * oi.quantity) AS revenue
+                FROM order_items oi JOIN orders o ON o.id = oi.orderId
+                WHERE o.status != 'CANCELLED'
+                GROUP BY oi.productId
+                ORDER BY quantity DESC
+                LIMIT ${limit}
+            `,
+            prisma.product.groupBy({ by: ['category'], where: { archived: false }, _count: true, _sum: { stock: true } }),
+            prisma.product.count({ where: { archived: false, orderItems: { none: {} } } }),
+            prisma.product.count({ where: { archived: false } }),
         ]);
 
         const productIds = topByQty.map((r) => r.productId);
@@ -67,8 +69,8 @@ export const reportService = {
         return {
             topSelling: topByQty.map((r) => ({
                 product: productById.get(r.productId),
-                quantitySold: r._sum.quantity,
-                revenue: Number(r._sum.price || 0) * r._sum.quantity,
+                quantitySold: Number(r.quantity),
+                revenue: Number(r.revenue || 0),
             })).filter((r) => r.product),
             byCategory: byCategory.map((r) => ({ category: r.category, productCount: r._count, totalStock: r._sum.stock || 0 })),
             productsWithNoSales: noSalesCount,
@@ -124,10 +126,10 @@ export const reportService = {
 
     async inventory() {
         const [stockValueRows, lowStock, outOfStock, byCategory] = await Promise.all([
-            prisma.product.findMany({ select: { price: true, stock: true } }),
-            prisma.product.count({ where: { stock: { gt: 0, lte: 5 } } }),
-            prisma.product.count({ where: { stock: 0 } }),
-            prisma.product.groupBy({ by: ['category'], _sum: { stock: true }, _count: true }),
+            prisma.product.findMany({ where: { archived: false }, select: { price: true, stock: true } }),
+            prisma.product.count({ where: { archived: false, stock: { gt: 0, lte: 5 } } }),
+            prisma.product.count({ where: { archived: false, stock: 0 } }),
+            prisma.product.groupBy({ by: ['category'], where: { archived: false }, _sum: { stock: true }, _count: true }),
         ]);
 
         const totalStockValue = stockValueRows.reduce((sum, p) => sum + Number(p.price) * p.stock, 0);

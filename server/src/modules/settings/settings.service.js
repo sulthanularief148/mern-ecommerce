@@ -1,5 +1,7 @@
 import { settingsRepository } from './settings.repository.js';
 import { cached, invalidateByPrefix } from '../../utils/cache.js';
+import { env } from '../../config/env.js';
+import { RETURN_WINDOW_DAYS } from '../../constants/index.js';
 
 const CACHE_KEY = 'cache:settings:store';
 const CACHE_PREFIX = 'cache:settings:';
@@ -16,6 +18,8 @@ const DEFAULTS = {
     freeShippingThreshold: 999,
     socialInstagram: '',
     socialFacebook: '',
+    announcement: '', // one line shown at the top of the store; empty hides it
+    codEnabled: true,
     // Loyalty & referrals
     pointsPerCurrencyUnit: 0.1, // 1 point per ₹10 spent
     pointValueInCurrency: 0.1, // 1 point = ₹0.1 when redeemed (100 points = ₹10)
@@ -31,6 +35,38 @@ export const settingsService = {
             const row = await settingsRepository.find();
             return { ...DEFAULTS, ...(row?.value || {}) };
         });
+    },
+
+    // Only what a shopper's screen needs, never the full settings object.
+    // Payment methods are listed only when they can really be used, so the
+    // checkout never offers a button that fails. Razorpay's key id is public
+    // by design (it is part of every Razorpay checkout page); the secret isn't here.
+    async getPublic() {
+        const s = await this.get();
+        const razorpay = Boolean(env.razorpay.keyId && env.razorpay.keySecret);
+        return {
+            storeName: s.storeName,
+            supportEmail: s.supportEmail,
+            supportPhone: s.supportPhone,
+            address: s.address,
+            currencySymbol: s.currencySymbol,
+            taxRatePercent: s.taxRatePercent,
+            standardShippingFee: s.standardShippingFee,
+            expressShippingFee: s.expressShippingFee,
+            freeShippingThreshold: s.freeShippingThreshold,
+            socialInstagram: s.socialInstagram,
+            socialFacebook: s.socialFacebook,
+            announcement: s.announcement,
+            returnWindowDays: RETURN_WINDOW_DAYS,
+            pointsPerCurrencyUnit: s.pointsPerCurrencyUnit,
+            pointValueInCurrency: s.pointValueInCurrency,
+            paymentMethods: {
+                cod: s.codEnabled !== false,
+                stripe: Boolean(env.stripe.apiKey),
+                razorpay,
+            },
+            razorpayKeyId: razorpay ? env.razorpay.keyId : null,
+        };
     },
 
     async update(patch) {

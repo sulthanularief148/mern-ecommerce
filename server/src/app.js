@@ -31,6 +31,9 @@ import seoRoutes from './modules/seo/seo.routes.js';
 import questionRoutes from './modules/question/question.routes.js';
 import loyaltyRoutes from './modules/loyalty/loyalty.routes.js';
 import contactRoutes from './modules/contact/contact.routes.js';
+import addressRoutes from './modules/address/address.routes.js';
+import newsletterRoutes from './modules/newsletter/newsletter.routes.js';
+import storefrontRoutes from './modules/storefront/storefront.routes.js';
 
 export function createApp() {
     const app = express();
@@ -71,6 +74,8 @@ export function createApp() {
         crossOriginResourcePolicy: { policy: 'same-origin' },
     }));
     app.use(compression());
+    // Public and identical for everyone; sets its own CORS header.
+    app.use('/api/storefront', storefrontRoutes);
     app.use(cors(corsOptions));
 
     // Stripe's signature covers the raw request bytes, so the webhook route
@@ -118,6 +123,8 @@ export function createApp() {
     app.use('/api/questions', questionRoutes);
     app.use('/api/loyalty', loyaltyRoutes);
     app.use('/api/contact', contactRoutes);
+    app.use('/api/addresses', addressRoutes);
+    app.use('/api/newsletter', newsletterRoutes);
     app.use('/api', seoRoutes);
 
     app.use(notFoundHandler);

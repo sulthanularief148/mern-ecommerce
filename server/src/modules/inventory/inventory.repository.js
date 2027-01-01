@@ -5,8 +5,8 @@ const LOW_STOCK_DEFAULT_THRESHOLD = 5;
 export const inventoryRepository = {
     findStock({ skip, take, search } = {}) {
         const where = search
-            ? { OR: [{ name: { contains: search } }, { sku: { contains: search } }] }
-            : {};
+            ? { archived: false, OR: [{ name: { contains: search } }, { sku: { contains: search } }] }
+            : { archived: false };
         return prisma.product.findMany({
             where,
             select: {
@@ -19,13 +19,13 @@ export const inventoryRepository = {
     },
     countStock(search) {
         const where = search
-            ? { OR: [{ name: { contains: search } }, { sku: { contains: search } }] }
-            : {};
+            ? { archived: false, OR: [{ name: { contains: search } }, { sku: { contains: search } }] }
+            : { archived: false };
         return prisma.product.count({ where });
     },
     findLowStock(threshold = LOW_STOCK_DEFAULT_THRESHOLD) {
         return prisma.product.findMany({
-            where: { stock: { lte: threshold } },
+            where: { archived: false, stock: { lte: threshold } },
             select: {
                 id: true, name: true, images: true, sku: true, category: true, subCategory: true, stock: true, price: true,
             },

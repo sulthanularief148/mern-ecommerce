@@ -8,8 +8,8 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS_DIR = path.resolve(__dirname, '../../client/src/assets');
 const API_URL = process.env.API_URL || 'http://localhost:4000';
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL_SEED || 'webfarmtechfreelancers@gmail.com';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD_SEED || 'Webfarmtech@123';
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL_SEED || process.env.ADMIN_EMAIL;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD_SEED || process.env.ADMIN_PASSWORD;
 
 const products = [
     {

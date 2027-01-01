@@ -34,6 +34,18 @@ export const authLimiter = rateLimit({
     message: { success: false, message: 'Too many attempts. Please try again later.' },
 });
 
+// Every page load asks for a fresh access token once, so this needs far more
+// room than the login form: at 10 per 15 minutes, a customer who reloaded a
+// few times was logged out. The refresh cookie is a long random token, so
+// there is nothing to guess here.
+export const refreshLimiter = rateLimit({
+    ...baseOptions,
+    windowMs: 15 * 60 * 1000,
+    limit: 120,
+    store: redisStoreFor('rl:refresh:'),
+    message: { success: false, message: 'Too many attempts. Please try again later.' },
+});
+
 export const paymentLimiter = rateLimit({
     ...baseOptions,
     windowMs: 15 * 60 * 1000,

@@ -2,7 +2,7 @@ import { orderRepository } from './order.repository.js';
 import { cartRepository } from '../cart/cart.repository.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { serializeOrder } from '../../utils/serialize.js';
-import { createStripeSession, retrieveStripeSession } from './payment/stripe.service.js';
+import { createStripeSession, retrieveStripeSession, expireStripeSession } from './payment/stripe.service.js';
 import { createRazorpayOrder, verifyRazorpaySignature, fetchRazorpayOrder } from './payment/razorpay.service.js';
 import { DELIVERY_METHODS } from '../../constants/index.js';
 import { resolveDiscount } from '../coupon/coupon.service.js';
@@ -24,6 +24,29 @@ async function notifyOrderStatus(order, status) {
         await sendMail({ to: order.user.email, subject, text, html });
     } catch (err) {
         logger.error(`Failed to send order status email: ${err.message}`);
+    }
+}
+
+// Stripe's payment page lives for 24 hours. An online order still unpaid after
+// that is dead, so its items go back on the shelf.
+const UNPAID_ORDER_HOURS = 25;
+
+async function cancelOrder(order, reason) {
+    const cancelled = await orderRepository.cancel(order.id, reason);
+    if (cancelled && order.pointsRedeemed > 0) {
+        await loyaltyService.refundRedeemedPoints(order.userId, order.pointsRedeemed, order.id);
+    }
+    return cancelled;
+}
+
+async function releaseAbandonedOrders() {
+    try {
+        const before = new Date(Date.now() - UNPAID_ORDER_HOURS * 60 * 60 * 1000);
+        for (const order of await orderRepository.findAbandonedUnpaid(before)) {
+            await cancelOrder(order, 'Payment was not completed');
+        }
+    } catch (err) {
+        logger.error(`Failed to release unpaid orders: ${err.message}`);
     }
 }
 
@@ -110,8 +133,16 @@ async function finalizeOrder({ userId, address, paymentMethod, couponCode, deliv
     return order;
 }
 
+function paymentStartError(err) {
+    if (err instanceof ApiError) return err;
+    logger.error(`Payment provider error: ${err?.error?.description || err?.message || err}`);
+    return new ApiError(502, 'The payment page could not be opened. Please try again or choose another way to pay.');
+}
+
 export const orderService = {
     async placeOrderCOD(userId, { address, couponCode, deliveryMethod, redeemPoints }) {
+        const { codEnabled } = await settingsService.get();
+        if (codEnabled === false) throw ApiError.badRequest('Cash on delivery is not available right now');
         const order = await finalizeOrder({ userId, address, paymentMethod: 'COD', couponCode, deliveryMethod, redeemPoints });
         await cartRepository.clearForUser(userId);
         return serializeOrder(order);
@@ -119,15 +150,25 @@ export const orderService = {
 
     async placeOrderStripe(userId, { address, couponCode, deliveryMethod, redeemPoints }, origin) {
         const order = await finalizeOrder({ userId, address, paymentMethod: 'STRIPE', couponCode, deliveryMethod, redeemPoints });
-        const session = await createStripeSession({ order, origin });
-        await orderRepository.setStripeSessionId(order.id, session.id);
-        return { orderId: order.id, sessionUrl: session.url };
+        try {
+            const session = await createStripeSession({ order, origin });
+            await orderRepository.setStripeSessionId(order.id, session.id);
+            return { orderId: order.id, sessionUrl: session.url };
+        } catch (err) {
+            await cancelOrder(order, 'Payment could not be started');
+            throw paymentStartError(err);
+        }
     },
 
     async placeOrderRazorpay(userId, { address, couponCode, deliveryMethod, redeemPoints }) {
         const order = await finalizeOrder({ userId, address, paymentMethod: 'RAZORPAY', couponCode, deliveryMethod, redeemPoints });
-        const rpOrder = await createRazorpayOrder(order);
-        return { order: rpOrder, orderId: order.id };
+        try {
+            const rpOrder = await createRazorpayOrder(order);
+            return { order: rpOrder, orderId: order.id };
+        } catch (err) {
+            await cancelOrder(order, 'Payment could not be started');
+            throw paymentStartError(err);
+        }
     },
 
     // The client used to just tell us whether the payment succeeded (a
@@ -151,10 +192,7 @@ export const orderService = {
             return { paid: true };
         }
         if (session.status === 'expired') {
-            if (order.pointsRedeemed > 0) {
-                await loyaltyService.refundRedeemedPoints(order.userId, order.pointsRedeemed, order.id);
-            }
-            await orderRepository.deleteById(orderId);
+            await cancelOrder(order, 'Payment was not completed');
         }
         return { paid: false };
     },
@@ -202,7 +240,38 @@ export const orderService = {
         return orders.map(serializeOrder);
     },
 
+    // A customer can cancel until the parcel ships. A paid order needs a refund,
+    // and only the store can send money back, so that one goes to support.
+    async cancelMine(userId, orderId, reason) {
+        const order = await orderRepository.findById(orderId);
+        if (!order) throw ApiError.notFound('Order not found');
+        if (order.userId !== userId) throw ApiError.forbidden('Not authorized for this order');
+        if (order.status === 'CANCELLED') return serializeOrder(order);
+        if (!['ORDER_PLACED', 'PACKING'].includes(order.status)) {
+            throw ApiError.badRequest('This order has already shipped. You can return it after it arrives.');
+        }
+
+        if (order.paymentMethod === 'STRIPE' && !order.payment && order.stripeSessionId) {
+            const session = await retrieveStripeSession(order.stripeSessionId).catch(() => null);
+            if (session?.payment_status === 'paid') {
+                await this.confirmStripePayment(session.id, session.payment_intent);
+                order.payment = true;
+            } else if (session?.status === 'open') {
+                await expireStripeSession(session.id).catch(() => {});
+            }
+        }
+        if (order.payment) {
+            throw ApiError.badRequest('This order is already paid. Contact us and we will cancel it and refund you.');
+        }
+
+        if (await cancelOrder(order, reason || 'Cancelled by customer')) {
+            await notifyOrderStatus(order, 'CANCELLED');
+        }
+        return serializeOrder(await orderRepository.findById(orderId));
+    },
+
     async listAll() {
+        await releaseAbandonedOrders();
         const orders = await orderRepository.findAll();
         return orders.map(serializeOrder);
     },
@@ -230,6 +299,18 @@ export const orderService = {
     async updateStatus(orderId, status, actorId) {
         const order = await orderRepository.findById(orderId);
         if (!order) throw ApiError.notFound('Order not found');
+        if (order.status === 'CANCELLED' && status !== 'CANCELLED') {
+            throw ApiError.badRequest("A cancelled order can't be reopened. Its items are already back in stock.");
+        }
+        if (status === 'CANCELLED') {
+            if (await cancelOrder(order, 'Cancelled by the store')) await notifyOrderStatus(order, status);
+            await recordAudit({
+                actorId, action: 'order.status_update', targetType: 'order', targetId: orderId,
+                metadata: { from: order.status, to: status },
+            });
+            return serializeOrder(await orderRepository.findById(orderId));
+        }
+
         let updated = await orderRepository.updateStatus(orderId, status);
 
         if (status !== order.status) {
@@ -248,8 +329,6 @@ export const orderService = {
                 // `updated` was captured before that write — refetch so the
                 // response this returns doesn't echo a stale false.
                 updated = { ...updated, pointsEarned: true };
-            } else if (status === 'CANCELLED' && order.pointsRedeemed > 0) {
-                await loyaltyService.refundRedeemedPoints(order.userId, order.pointsRedeemed, orderId);
             }
         }
 

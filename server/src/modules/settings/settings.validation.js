@@ -12,6 +12,8 @@ export const updateSettingsSchema = z.object({
     freeShippingThreshold: z.coerce.number().min(0).optional(),
     socialInstagram: z.string().trim().max(300).optional().or(z.literal('')),
     socialFacebook: z.string().trim().max(300).optional().or(z.literal('')),
+    announcement: z.string().trim().max(160).optional().or(z.literal('')),
+    codEnabled: z.boolean().optional(),
     pointsPerCurrencyUnit: z.coerce.number().min(0).optional(),
     pointValueInCurrency: z.coerce.number().min(0).optional(),
     referralSignupBonusPoints: z.coerce.number().int().min(0).optional(),

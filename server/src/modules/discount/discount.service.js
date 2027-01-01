@@ -17,7 +17,7 @@ export const discountService = {
         if (type === 'PERCENT' && value >= 100) {
             throw ApiError.badRequest('Percent discount must be less than 100');
         }
-        const where = whereForScope({ scope, scopeValue, productIds });
+        const where = { ...whereForScope({ scope, scopeValue, productIds }), archived: false };
         const products = await prisma.product.findMany({ where, select: { id: true, price: true, compareAtPrice: true } });
         if (products.length === 0) throw ApiError.notFound('No matching products found');
 
@@ -54,7 +54,7 @@ export const discountService = {
 
     async onSale() {
         const products = await prisma.product.findMany({
-            where: { compareAtPrice: { not: null } },
+            where: { archived: false, compareAtPrice: { not: null } },
             orderBy: { updatedAt: 'desc' },
         });
         return products.map(serializeProduct);

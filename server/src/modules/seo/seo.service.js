@@ -31,7 +31,7 @@ function urlEntry(loc, { changefreq, priority, lastmod } = {}) {
 export async function generateSitemap() {
     return cached(SITEMAP_CACHE_KEY, async () => {
         const base = env.clientUrl.replace(/\/$/, '');
-        const products = await prisma.product.findMany({ select: { id: true, updatedAt: true } });
+        const products = await prisma.product.findMany({ where: { archived: false }, select: { id: true, updatedAt: true } });
 
         const entries = [
             ...STATIC_PATHS.map((path) => urlEntry(`${base}/${path}`, { changefreq: 'daily', priority: path === '' ? '1.0' : '0.6' })),

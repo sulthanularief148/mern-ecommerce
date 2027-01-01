@@ -10,6 +10,12 @@ export const bannerRepository = {
             orderBy: { sortOrder: 'asc' },
         });
     },
+    findActive() {
+        return prisma.banner.findMany({
+            where: { active: true },
+            orderBy: [{ slot: 'asc' }, { sortOrder: 'asc' }],
+        });
+    },
     findById(id) {
         return prisma.banner.findUnique({ where: { id } });
     },

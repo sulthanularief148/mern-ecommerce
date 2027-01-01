@@ -30,6 +30,10 @@ export const verifyRazorpaySchema = z.object({
     razorpay_signature: z.string().min(1),
 });
 
+export const cancelOrderSchema = z.object({
+    reason: z.string().trim().max(300).optional(),
+});
+
 export const updateStatusSchema = z.object({
     orderId: z.string().min(1),
     status: z.enum(['ORDER_PLACED', 'PACKING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']),
