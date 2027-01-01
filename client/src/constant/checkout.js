@@ -48,7 +48,8 @@ export function estimatedDeliveryDate(deliveryMethod = 'STANDARD') {
 }
 
 export function money(value) {
-    return `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const n = Number(value || 0);
+    return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }
 
 export function discountPercent(product) {
