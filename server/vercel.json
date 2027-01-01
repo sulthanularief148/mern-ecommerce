@@ -5,7 +5,10 @@
             "src": "server.js",
             "use": "@vercel/node",
             "config": {
-                "includeFiles": ["prisma/**"]
+                "includeFiles": [
+                    "prisma/**"
+                ],
+                "maxDuration": 30
             }
         }
     ],
