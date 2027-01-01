@@ -41,7 +41,7 @@ const fresh = () => ({
 });
 
 let db;
-try { db = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { db = fresh(); }
+try { db = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { db = fresh(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* lasts until reload */ } };
 
 const product = (id) => { const p = demoProducts.find((x) => x.id === id); return p && { ...p, stock: db.stock[id] ?? p.stock }; };
@@ -131,7 +131,7 @@ const routes = [
     ['post', '/api/questions', () => ({ question: {} })],
     ['post', '/api/newsletter', () => null, 'You are on the list. Look out for our next email.'],
     ['post', '/api/contact', () => null, 'Message sent'],
-].map(([method, path, run, message]) => ({ method, run, message, match: new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`) }));
+].map(([method, path, run, message]) => ({ method, run, message, match: new RegExp(`^${path.replace(/\/:\w+/g, '/([^/]+)')}$`) }));
 
 async function adapter(config) {
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -154,4 +154,20 @@ async function adapter(config) {
 export function installDemo() {
     api.defaults.adapter = adapter;
     publicApi.defaults.adapter = adapter;
+}
+
+// Opening a preview with ?phones=/shop,/cart shows those pages side by side
+// at the size of a phone, for checking the design.
+export function showPhones() {
+    const pages = new URLSearchParams(window.location.search).get('phones');
+    if (!pages) return false;
+    document.body.style.cssText = 'display:flex;gap:16px;padding:16px;background:#C9CDE0';
+    for (const src of pages.split(',')) {
+        const frame = document.createElement('iframe');
+        frame.src = src;
+        frame.title = src;
+        frame.style.cssText = 'width:390px;height:844px;border:0;background:#fff;flex:none';
+        document.body.append(frame);
+    }
+    return true;
 }

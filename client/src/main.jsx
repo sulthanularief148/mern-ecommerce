@@ -9,7 +9,8 @@ import ShopContextProvider from './context/ShopContext.jsx';
 async function start() {
     /* global __DEMO__ */
     if (__DEMO__) {
-        const { installDemo } = await import('./demo/index.js');
+        const { installDemo, showPhones } = await import('./demo/index.js');
+        if (showPhones()) return;
         installDemo();
     }
     createRoot(document.getElementById('root')).render(

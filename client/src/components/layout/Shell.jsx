@@ -4,6 +4,7 @@ import { initAnalytics, trackPageView } from '../../lib/analytics';
 import { useShop } from '../../context/ShopContext';
 import { AddSheetProvider } from '../AddSheet';
 import { PageSkeleton } from '../Skeletons';
+import ErrorBoundary from '../ErrorBoundary';
 import TopBar from './TopBar';
 import TabBar from './TabBar';
 import Footer from './Footer';
@@ -34,7 +35,7 @@ const Shell = ({ children }) => {
             )}
             <TopBar />
             <main id="main" className={`min-h-[70vh] ${showTabs ? 'pb-24' : 'pb-28'} md:pb-20`}>
-                <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+                <ErrorBoundary key={pathname}><Suspense fallback={<PageSkeleton />}>{children}</Suspense></ErrorBoundary>
             </main>
             <Footer />
             {showTabs && <TabBar />}

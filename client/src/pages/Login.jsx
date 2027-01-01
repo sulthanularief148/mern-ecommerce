@@ -9,6 +9,7 @@ import * as authApi from '../services/authApi';
 import AuthPage from '../components/AuthPage';
 import { Button, Field } from '../components/ui';
 
+/* global __DEMO__ */
 const Login = () => {
     const navigate = useNavigate();
     const { user, setUser, cartCount } = useShop();
@@ -58,6 +59,7 @@ const Login = () => {
                 {errors.form && <p role="alert" className="rounded-lg bg-madder-50 p-3.5 font-medium text-madder-700">{errors.form}</p>}
                 <Button type="submit" busy={busy} className="w-full">{joining ? 'Create account' : 'Sign in'}</Button>
             </form>
+            {__DEMO__ && <Button variant="quiet" className="mt-3 w-full" onClick={async () => setUser(await authApi.login({ email: 'asha@example.com', password: '' }))}>Look around as a sample shopper</Button>}
             {joining && <p className="mt-4 text-sm text-muted">By creating an account you agree to our <Link to="/terms" className="underline">terms</Link> and <Link to="/privacy-policy" className="underline">privacy policy</Link>.</p>}
             <p className="mt-8 border-t border-line pt-5 text-center">{joining ? 'Already have an account?' : 'New here?'} <button type="button" onClick={() => { setJoining(!joining); setErrors({}); }} className="py-2 font-semibold text-indigo-600 underline underline-offset-4">{joining ? 'Sign in' : 'Create an account'}</button></p>
         </AuthPage>
